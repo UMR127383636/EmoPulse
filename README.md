@@ -45,3 +45,7 @@ python -m streamlit run opinion_monitor/app.py --server.port 8502
 ```
 
 
+
+## 研究补充材料
+
+词表文件及 R05 入口使用状态见 [词表使用状态说明](docs/research/词表使用状态说明.md)。TextCNN 四组删词实验的验证汇总、D 组测试指标及误差分析见 [实验记录](docs/research/TextCNN四组实验/README.md)。新版词表尚未接入 R05 预处理或推理代码，原始微博行级数据和模型权重按仓库既有规则管理。
