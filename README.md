@@ -44,11 +44,4 @@ python -m model_train.bert.bert_infer --device cpu
 python -m streamlit run opinion_monitor/app.py --server.port 8502
 ```
 
-### **6. TextCNN 误差分析**
 
-- 报告：`model_train/out/error_analysis/error_analysis_textcnn.md`
-- 图表：`report/figures/error_analysis_textcnn_*.png`（混淆矩阵、Top 混淆、长度、置信度、可靠性）
-- 复现：`python model_train/error_analysis.py`（读取 `model_train/out/member_results/pred_textcnn_test.csv` 与 `data/clean/smp_test.csv`）
-
-当前 TextCNN 为 v2（label smoothing=0.1、weight decay=1e-4）：测试 Acc **0.7226**、Macro-F1 **0.6607**，
-相比 v1（0.6821 / 0.6102）整体提升约 5 个点，六类均有改善。
