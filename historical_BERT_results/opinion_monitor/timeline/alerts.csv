@@ -1,0 +1,15 @@
+date,alert_type,indicator,value,threshold,related_topic,sample_id
+2020-01-19,weekly_volume,n_posts,467.000000,223.600000,高频词：武汉、肺炎、新型,Ir60e0Ss5;IqYr3plHT;IqQc40ELD
+2020-01-26,weekly_volume,n_posts,509.000000,329.800000,高频词：武汉、疫情、新型,IrXes24cY;IrUcqhSpt;IrM4Po6ud
+2020-03-15,negative_emotion,negative_ratio,0.178138,0.156326,高频词：疫情、說、意大利,IzrsgqyGG;IyR5t5uMd;IzfdboIug
+2020-03-29,weekly_volume,n_posts,357.000000,253.600000,高频词：疫情、同胞、新冠,IBMxOw1c6;IBiC3zJY1;IB3kms8xq
+2020-05-17,negative_emotion,negative_ratio,0.165094,0.150000,高频词：疫情、晚上、告诉,J2XGf43YC;J2Mti90CU;J3gU8ehYK
+2020-05-31,negative_emotion,negative_ratio,0.200000,0.165566,高频词：疫情、app、青簪行,J5cPzFJTI;J57VgdxcY;J4Pr55CPt
+2020-06-14,weekly_volume,n_posts,266.000000,244.300000,高频词：北京、疫情、病例,J7tWNlYp7;J6EBugJbY;J7ovmuqoc
+2020-07-19,negative_emotion,negative_ratio,0.179372,0.174815,高频词：肖战、疫情、泪,JcRMLEHa1;Jc81pwNPE;JchyflUrz
+2020-09-13,weekly_volume,n_posts,296.000000,224.500000,高频词：逆、行者、最美,Jle7L7vVI;Jl0W7qUUB;JleQSf8pI
+2020-09-13,negative_emotion,negative_ratio,0.256757,0.145116,高频词：最美、逆、行者,Jle7L7vVI;JlcVSoke6;Jldcmd6m8
+2020-11-01,negative_emotion,negative_ratio,0.204225,0.178905,高频词：疫情、中国、土澳,JsGMlw72g;Jsz0Igrzv;JsiDD7l5N
+2020-11-22,weekly_volume,n_posts,253.000000,236.500000,高频词：疫情、新冠、病例,JvzvEo9xT;JvYWNauyP;Jv7CXxnD6
+2020-12-06,negative_emotion,negative_ratio,0.291139,0.156573,高频词：躺、工资、一年,JxwcPuME5;Jy7P9gFLv;Jy91F08RD
+2020-12-27,negative_emotion,negative_ratio,0.247423,0.230300,高频词：工资、躺、听,JAPlDxnhv;JASlMtR2O;JAJoovST4

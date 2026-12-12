@@ -1,0 +1,27 @@
+{
+  "smoke": false,
+  "seed": 2026,
+  "batch_size": 8,
+  "accum_steps": 4,
+  "epochs": 3,
+  "lr": 1e-05,
+  "run": "bert_lr1_s2026",
+  "weighted": false,
+  "model": "google-bert/bert-base-chinese",
+  "labels": [
+    "angry",
+    "fear",
+    "happy",
+    "neutral",
+    "sad",
+    "surprise"
+  ],
+  "train_samples": 34038,
+  "val_samples": 3858,
+  "optimizer": "AdamW",
+  "weight_decay": 0.01,
+  "warmup_ratio": 0.1,
+  "fp16": true,
+  "class_weights": null,
+  "selection_metric": "val_virus_macro_f1"
+}
