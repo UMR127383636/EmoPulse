@@ -6,4 +6,4 @@
 
 # 测试集模型对比（更新版）
 
-TextCNN 的历史评估结果保留，RoBERTa R05 的新结果须运行 refresh_r05.py 后重新计算。详细指标见 `model_train/out/member_results/eval_metrics.csv`、`experiment_compare.csv` 和 `eval_bert.json`（兼容文件名）。旧 BERT 的训练时间及推理速度不再作为 R05 的数据使用。不同硬件或计时口径的速度不宜直接比较。模型选择以验证集为依据，R05 的选择限于新 RoBERTa 阶段。
+TextCNN 已更新为 v2（label smoothing=0.1、weight decay=1e-4），测试 Macro-F1 0.6607；v1 结果保留在历史记录中。RoBERTa R05 的结果由 refresh_r05.py 计算。详细指标见 `model_train/out/member_results/eval_metrics.csv`、`experiment_compare.csv` 和 `eval_bert.json`（兼容文件名）。旧 BERT 的训练时间及推理速度不再作为 R05 的数据使用。不同硬件或计时口径的速度不宜直接比较。模型选择以验证集为依据，R05 的选择限于新 RoBERTa 阶段。

@@ -13,5 +13,7 @@
   "dropout": 0.5,
   "lr": 0.002,
   "batch_size": 64,
-  "class_weight": false
+  "class_weight": false,
+  "label_smoothing": 0.1,
+  "weight_decay": 0.0001
 }
