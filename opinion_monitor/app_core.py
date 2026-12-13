@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-"""系统数据与计算层：读取预测结果、筛选聚合、动态预警、共现网络和 RoBERTa R05 推理封装。
+"""系统数据与计算层：读取预测结果、筛选聚合、动态预警、共现网络和 BERT R-Drop 推理封装。
 
 界面层见 app.py；本模块不写任何文件，所有结果都在内存中返回。
 """
@@ -259,7 +259,7 @@ def load_metrics():
     return data.get("test_metrics", {}).get("overall", {})
 
 
-@st.cache_resource(show_spinner="正在加载 RoBERTa R05 模型…")
+@st.cache_resource(show_spinner="正在加载 BERT R-Drop 模型…")
 def get_predictor():
     sys.path.insert(0, str(BERT_DIR))
     from bert_infer import EmotionPredictor

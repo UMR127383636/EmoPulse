@@ -661,7 +661,7 @@ def render_overview(df, topics):
         st.dataframe(view, hide_index=True, use_container_width=True)
 
     st.caption(
-        "数据为 2019-12 至 2020-12 的 12,000 条微博抽样；情绪由 RoBERTa R05 对正文推理得到，"
+        "数据为 2019-12 至 2020-12 的 12,000 条微博抽样；情绪由 BERT R-Drop 对正文推理得到，"
         "话题由在线 LDA 划分。统计描述的是本样本的表达特征，不代表全网规模。"
     )
 
@@ -837,7 +837,7 @@ def render_dashboard():
 def main():
     st.markdown(
         '<div class="app-title">微博舆情情绪分析系统</div>'
-        '<div class="app-sub">RoBERTa R05 六类情绪推理 · 话题挖掘 · 时序看板 · 动态预警 · 共现网络</div>',
+        '<div class="app-sub">BERT R-Drop 六类情绪推理 · 话题挖掘 · 时序看板 · 动态预警 · 共现网络</div>',
         unsafe_allow_html=True,
     )
     import json
@@ -853,18 +853,18 @@ def main():
         )
         st.divider()
         if metrics:
-            st.markdown("**RoBERTa R05 测试集表现**")
+            st.markdown("**历史 RoBERTa R05 测试集表现（仅供参考）**")
             st.metric("Macro-F1", f"{metrics.get('macro_f1', 0):.4f}")
             st.metric("准确率", f"{metrics.get('accuracy', 0):.1%}")
         st.divider()
         st.markdown(
-            '<div class="hint">情绪标签由 RoBERTa R05 对正文推理得到；'
+            '<div class="hint">情绪标签由 BERT R-Drop 对正文推理得到；'
             "看板统计基于 12000 条抽样微博，不代表全网规模。</div>",
             unsafe_allow_html=True,
         )
 
     if not ready and page != "情绪推理":
-        st.warning("R05 权重已更换，历史舆情统计尚未刷新。请在项目目录运行 python refresh_r05.py；当前仅开放情绪推理，不显示旧模型数据。")
+        st.warning("当前推理模型为 BERT R-Drop。历史舆情统计仍基于此前的 R05 结果，尚未使用新模型重新计算；当前仅开放情绪推理。")
         return
     if page == "系统概览":
         render_overview(load_base(), load_topics())

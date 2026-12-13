@@ -8,7 +8,7 @@ import torch
 from transformers import AutoModelForSequenceClassification, AutoTokenizer
 
 LABELS = ('angry', 'fear', 'happy', 'neutral', 'sad', 'surprise')
-MODEL_DIR = Path(__file__).resolve().parent / 'save_model' / 'roberta_R05'
+MODEL_DIR = Path(__file__).resolve().parent / 'save_model' / 'bert_rdrop10_s42'
 
 
 class EmotionPredictor:
