@@ -1,4 +1,4 @@
-"""RoBERTa R05 六分类推理，保留原 BERT 兼容接口。"""
+"""BERT R-Drop 六分类推理，保留原 BERT 兼容接口。"""
 import argparse
 import json
 from functools import lru_cache

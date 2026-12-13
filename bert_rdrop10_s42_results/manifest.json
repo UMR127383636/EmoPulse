@@ -1,0 +1,18 @@
+{
+  "completed": true,
+  "model": "bert_rdrop10_s42",
+  "weights_sha256": "ef77a104b84e606ca60e207b038b35abcd96735282847cb71577e5859bf8661c",
+  "test_records": 8000,
+  "weibo_records": 12000,
+  "test_source_sha256": "b049443106f2524454f04a160224980d5adc9ed6a1973e17628d104e92e14092",
+  "weibo_source_sha256": "1b0919ee52b45c88a61b36ccbcaf32d8ad39b38210bcdf7918797c81be43dba7",
+  "weibo_prediction_sha256": "1097066e4f9537ba702b139c93442fef0b66104ddcefebcca297d536a601ec45",
+  "test_prediction_sha256": "13caaa22da9fdc57333006bd17517032de4835a1ac91a2df384c24a248b49799",
+  "device": "cpu",
+  "max_length": 128,
+  "batch_size": 16,
+  "test_seconds": 367.06316919997334,
+  "weibo_seconds": 730.8454066000413,
+  "topic_assignment_reused": true,
+  "topic_emotions_and_timeline_recomputed": true
+}

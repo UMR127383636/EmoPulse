@@ -17,6 +17,9 @@ import streamlit as st
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 from app_core import (
+    BERT_RESULTS_READY,
+    RESULTS_READY,
+    RESULT_MODEL_NAME,
     EMOTION_CN,
     EMOTION_COLORS,
     LABELS,
@@ -661,7 +664,7 @@ def render_overview(df, topics):
         st.dataframe(view, hide_index=True, use_container_width=True)
 
     st.caption(
-        "数据为 2019-12 至 2020-12 的 12,000 条微博抽样；情绪由 BERT R-Drop 对正文推理得到，"
+        f"数据为 2019-12 至 2020-12 的 12,000 条微博抽样；统计所用模型：{RESULT_MODEL_NAME}。"
         "话题由在线 LDA 划分。统计描述的是本样本的表达特征，不代表全网规模。"
     )
 
@@ -840,9 +843,7 @@ def main():
         '<div class="app-sub">BERT R-Drop 六类情绪推理 · 话题挖掘 · 时序看板 · 动态预警 · 共现网络</div>',
         unsafe_allow_html=True,
     )
-    import json
-    manifest = Path(__file__).resolve().parents[1] / "R05_delivery_manifest.json"
-    ready = manifest.exists() and json.loads(manifest.read_text(encoding="utf-8")).get("completed") is True
+    ready = RESULTS_READY
     metrics = load_metrics() if ready else {}
     with st.sidebar:
         st.markdown("### 功能")
@@ -853,18 +854,20 @@ def main():
         )
         st.divider()
         if metrics:
-            st.markdown("**历史 RoBERTa R05 测试集表现（仅供参考）**")
+            st.markdown(f"**{RESULT_MODEL_NAME} 测试集表现**")
             st.metric("Macro-F1", f"{metrics.get('macro_f1', 0):.4f}")
             st.metric("准确率", f"{metrics.get('accuracy', 0):.1%}")
         st.divider()
         st.markdown(
-            '<div class="hint">情绪标签由 BERT R-Drop 对正文推理得到；'
+            f'<div class="hint">实时推理：BERT R-Drop (seed 42)。统计所用模型：{RESULT_MODEL_NAME}。'
             "看板统计基于 12000 条抽样微博，不代表全网规模。</div>",
             unsafe_allow_html=True,
         )
 
+    if not BERT_RESULTS_READY and page != "情绪推理":
+        st.info("实时推理已切换为 BERT R-Drop；当前统计仍为历史 R05 结果。运行 python -u refresh_bert_rdrop.py 后重启网站，即可查看新模型结果。")
     if not ready and page != "情绪推理":
-        st.warning("当前推理模型为 BERT R-Drop。历史舆情统计仍基于此前的 R05 结果，尚未使用新模型重新计算；当前仅开放情绪推理。")
+        st.warning("暂无完整统计结果。请先运行 refresh_bert_rdrop.py；实时情绪推理仍可使用。")
         return
     if page == "系统概览":
         render_overview(load_base(), load_topics())

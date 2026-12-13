@@ -1,0 +1,17 @@
+date,alert_type,indicator,value,threshold,related_topic,sample_id
+2020-01-19,weekly_volume,n_posts,467.000000,223.600000,6:武汉抗疫与一线医疗,Ir60e0Ss5;IqYr3plHT;IqQc40ELD
+2020-01-26,weekly_volume,n_posts,509.000000,329.800000,6:武汉抗疫与一线医疗,IrXes24cY;IrUcqhSpt;IrM4Po6ud
+2020-03-15,negative_emotion,negative_ratio,0.149798,0.131076,3:口罩防护与日常健康讨论,IzrsgqyGG;IyR5t5uMd;IzfdboIug
+2020-03-29,weekly_volume,n_posts,357.000000,253.600000,6:武汉抗疫与一线医疗,IBMxOw1c6;IBiC3zJY1;IB3kms8xq
+2020-04-05,negative_emotion,negative_ratio,0.140625,0.138689,3:口罩防护与日常健康讨论,ICtrs34Dr;ICFX5lHMy;IBTsRkdtD
+2020-04-26,negative_emotion,negative_ratio,0.155172,0.143377,3:口罩防护与日常健康讨论,IFyMzrpip;IFINjAiQ1;IFQUqhAAt
+2020-05-17,negative_emotion,negative_ratio,0.150943,0.144989,3:口罩防护与日常健康讨论,J2XGf43YC;J2Mti90CU;J3gU8ehYK
+2020-06-14,weekly_volume,n_posts,266.000000,244.300000,5:病例通报与核酸检测,J7tWNlYp7;J6EBugJbY;J7ovmuqoc
+2020-06-28,negative_emotion,negative_ratio,0.169312,0.149283,3:口罩防护与日常健康讨论,J91zwsd1M;J8L9Wl9sH;J9twVifp3
+2020-07-19,negative_emotion,negative_ratio,0.165919,0.154794,1:抗疫致敬与粉丝声援,JcP6eD0jj;Jc81pwNPE;JcAI6kIFD
+2020-09-13,weekly_volume,n_posts,296.000000,224.500000,1:抗疫致敬与粉丝声援,Jle7L7vVI;Jl0W7qUUB;JleQSf8pI
+2020-09-13,negative_emotion,negative_ratio,0.250000,0.122762,1:抗疫致敬与粉丝声援,Jle7L7vVI;JlcVSoke6;Jldcmd6m8
+2020-11-01,negative_emotion,negative_ratio,0.183099,0.161752,3:口罩防护与日常健康讨论,JsGMlw72g;JrSFDwrNd;Jsz0Igrzv
+2020-11-22,weekly_volume,n_posts,253.000000,236.500000,2:全球疫情与疫苗研究,JvzvEo9xT;JvYWNauyP;Jv7CXxnD6
+2020-12-06,negative_emotion,negative_ratio,0.282700,0.131017,3:口罩防护与日常健康讨论,JxwcPuME5;Jy7P9gFLv;Jy91F08RD
+2020-12-27,negative_emotion,negative_ratio,0.242268,0.212979,3:口罩防护与日常健康讨论,JAIsYpy9h;JAPlDxnhv;JASlMtR2O

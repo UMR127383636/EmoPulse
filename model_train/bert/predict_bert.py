@@ -65,7 +65,7 @@ def get_predictor() -> BertPredictor:
 def parse_args() -> argparse.Namespace:
     parser = argparse.ArgumentParser(description="BERT 批量预测与指标记录")
     parser.add_argument("--csv", type=Path, default=PROJECT_ROOT / "data" / "clean" / "smp_test.csv")
-    parser.add_argument("--out", type=Path, default=RESULTS_DIR / "pred_bert_test.csv")
+    parser.add_argument("--out", type=Path, default=RESULTS_DIR / "pred_bert_rdrop10_s42_test.csv")
     parser.add_argument("--batch-size", type=int, default=16)
     parser.add_argument("--limit", type=int, default=None)
     parser.add_argument("--model-dir", type=Path, default=None)
@@ -104,7 +104,9 @@ def main() -> None:
     setup_console()
     args = parse_args()
     device = get_device()
-    predictor = EmotionPredictor(args.model_dir or MODEL_DIR, device=device)
+    model_dir = Path(args.model_dir or MODEL_DIR)
+    model_name = model_dir.name
+    predictor = EmotionPredictor(model_dir, device=device)
     model = predictor.model
     params = sum(parameter.numel() for parameter in model.parameters())
 
@@ -130,7 +132,7 @@ def main() -> None:
     output.to_csv(args.out, index=False, encoding="utf-8-sig")
 
     meta = {
-        "model": "roberta_R05",
+        "model": model_name,
         "source_csv": str(args.csv),
         "n_samples": int(len(output)),
         "batch_size": args.batch_size,
@@ -157,13 +159,13 @@ def main() -> None:
         )
         virus = val_predictions["domain"] == "virus"
         metrics = {
-            "model": "roberta_R05",
+            "model": model_name,
             "device": device_name(device),
             "params": int(params),
             "train_time_sec": None,
             "best_epoch": None,
             "epochs_trained": None,
-            "note": "训练信息读取自成员B的逐轮记录与训练配置，验证集指标由本地推理补算",
+            "note": "验证集指标由本地推理计算；训练记录仅在模型匹配时读取。",
             "config": {
                 "model_dir": str(predictor.model.config.name_or_path),
                 "hidden_size": model.config.hidden_size,
@@ -175,13 +177,13 @@ def main() -> None:
         }
         history_path = Path(__file__).resolve().parent / "R05_history.json"
         train_config_path = Path(__file__).resolve().parent / "R05_training_config.json"
-        if history_path.exists():
+        if model_name == "roberta_R05" and history_path.exists():
             history = json.loads(history_path.read_text(encoding="utf-8"))
             best_row = max(history, key=lambda row: row["mean_domain_macro_f1"])
             metrics["train_time_sec"] = round(sum(row.get("epoch_seconds", 0) for row in history), 1)
             metrics["epochs_trained"] = len(history)
             metrics["best_epoch"] = best_row["epoch"]
-        if train_config_path.exists():
+        if model_name == "roberta_R05" and train_config_path.exists():
             train_config = json.loads(train_config_path.read_text(encoding="utf-8"))
             metrics["config"].update(
                 {
@@ -192,7 +194,7 @@ def main() -> None:
                     "seed": train_config.get("seed"),
                 }
             )
-        (PROJECT_ROOT / "model_train" / "bert" / "bert_metrics.json").write_text(
+        (PROJECT_ROOT / "model_train" / "bert" / ("bert_metrics.json" if model_name == "roberta_R05" else f"{model_name}_metrics.json")).write_text(
             json.dumps(metrics, ensure_ascii=False, indent=2), encoding="utf-8"
         )
         print(f"验证集 Macro-F1 {metrics['val_overall']['macro_f1']:.4f}，疫情验证集 Macro-F1 {metrics['val_virus']['macro_f1']:.4f}")

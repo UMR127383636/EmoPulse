@@ -16,14 +16,47 @@ import streamlit as st
 
 BASE_DIR = Path(__file__).resolve().parent
 PACKAGE_DIR = BASE_DIR.parent
-PRED_CSV = PACKAGE_DIR / "model_train" / "out" / "weibocov_pred.csv"
-MEMBER_RESULTS = PACKAGE_DIR / "model_train" / "out" / "member_results"
 BERT_DIR = PACKAGE_DIR / "model_train" / "bert"
-TIMELINE_DIR = BASE_DIR / "timeline"
-TOPIC_DIR = BASE_DIR / "topic"
-FIGURE_DIR = BASE_DIR / "figures"
+RESULT_ROOT = PACKAGE_DIR / "bert_rdrop10_s42_results"
+EXPECTED_SHA256 = "ef77a104b84e606ca60e207b038b35abcd96735282847cb71577e5859bf8661c"
 
-sys.path.insert(0, str(TIMELINE_DIR))
+
+def result_ready():
+    try:
+        manifest = json.loads((RESULT_ROOT / "manifest.json").read_text(encoding="utf-8"))
+        required = [
+            "model_train/out/weibocov_pred.csv",
+            "model_train/out/member_results/eval_bert.json",
+            "opinion_monitor/timeline/stages.csv",
+            "opinion_monitor/timeline/weekly_stats.csv",
+            "opinion_monitor/topic/topic_emotion_table.csv",
+            "opinion_monitor/topic/doc_topic_dist.csv",
+        ]
+        return (manifest.get("completed") is True
+                and manifest.get("model") == "bert_rdrop10_s42"
+                and manifest.get("weights_sha256") == EXPECTED_SHA256
+                and manifest.get("test_records") == 8000
+                and manifest.get("weibo_records") == 12000
+                and all((RESULT_ROOT / path).is_file() for path in required))
+    except (OSError, ValueError, TypeError):
+        return False
+
+
+BERT_RESULTS_READY = result_ready()
+try:
+    R05_RESULTS_READY = json.loads((PACKAGE_DIR / "R05_delivery_manifest.json").read_text(encoding="utf-8")).get("completed") is True
+except (OSError, ValueError, TypeError):
+    R05_RESULTS_READY = False
+RESULTS_READY = BERT_RESULTS_READY or R05_RESULTS_READY
+RESULT_MODEL_NAME = "BERT R-Drop (seed 42)" if BERT_RESULTS_READY else "RoBERTa R05（历史结果）"
+DATA_ROOT = RESULT_ROOT if BERT_RESULTS_READY else PACKAGE_DIR
+PRED_CSV = DATA_ROOT / "model_train" / "out" / "weibocov_pred.csv"
+MEMBER_RESULTS = DATA_ROOT / "model_train" / "out" / "member_results"
+TIMELINE_DIR = DATA_ROOT / "opinion_monitor" / "timeline"
+TOPIC_DIR = DATA_ROOT / "opinion_monitor" / "topic"
+FIGURE_DIR = DATA_ROOT / "opinion_monitor" / "figures"
+
+sys.path.insert(0, str(BASE_DIR / "timeline"))
 from settings import COLORS, LABELS, NEGATIVE_LABELS  # noqa: E402
 from data_processing import clean_tokens  # noqa: E402
 
@@ -256,6 +289,9 @@ def load_metrics():
     if not path.exists():
         return {}
     data = json.loads(path.read_text(encoding="utf-8"))
+    expected_model = "bert_rdrop10_s42" if BERT_RESULTS_READY else "roberta_R05"
+    if data.get("model") != expected_model:
+        return {}
     return data.get("test_metrics", {}).get("overall", {})
 
 

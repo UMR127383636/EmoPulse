@@ -26,7 +26,8 @@ def main():
     import numpy as np
     import pandas as pd
     import torch, transformers, matplotlib, networkx, sklearn, jieba, streamlit, plotly
-    from model_train.bert.bert_infer import EmotionPredictor, MODEL_DIR
+    from model_train.bert.bert_infer import EmotionPredictor
+    MODEL_DIR = ROOT / "model_train/bert/save_model/roberta_R05"
     from model_train.common import compute_metrics
     if sha(MODEL_DIR/'model.safetensors')!=m['weights_sha256']:raise RuntimeError('R05 weights SHA-256 mismatch')
     cfg=json.loads((MODEL_DIR/'inference_config.json').read_text(encoding='utf-8-sig'))
@@ -40,7 +41,7 @@ def main():
     assignment=pd.read_csv(ROOT/'opinion_monitor/topic/doc_topic_dist.csv',dtype={'_id':str})
     assert assignment._id.is_unique and set(assignment._id)==set(weibo._id)
     m['completed']=False;m['status']='refresh_in_progress';dump(MANIFEST,m)
-    predictor=EmotionPredictor()
+    predictor=EmotionPredictor(model_dir=MODEL_DIR)
     assert predictor.max_length==256 and sum(p.numel() for p in predictor.model.parameters())==102272262
     print('R05 device:',predictor.device,flush=True)
     def infer(texts,tag):
