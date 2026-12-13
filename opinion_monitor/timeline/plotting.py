@@ -2,8 +2,6 @@
 """成员5全部图表的统一样式与绘制函数。"""
 import matplotlib.dates as mdates
 from matplotlib import font_manager
-from matplotlib.cm import ScalarMappable
-from matplotlib.colors import LinearSegmentedColormap, Normalize
 from matplotlib.ticker import PercentFormatter
 from matplotlib.transforms import blended_transform_factory
 import matplotlib.pyplot as plt
@@ -14,13 +12,15 @@ import pandas as pd
 from settings import (
     COLORS,
     COOC_WINDOW,
+    CUSUM_LIMIT,
+    EWMA_LAMBDA,
+    EWMA_LIMIT,
     FIGURE_DIR,
+    GRAPH_COLORS,
     LABELS,
     RANDOM_SEED,
     SEQ_COLORS,
 )
-
-SEQ_CMAP = LinearSegmentedColormap.from_list("seq_macaron", SEQ_COLORS)
 
 
 def configure_plotting():
@@ -167,7 +167,8 @@ def plot_stages(weekly, stages):
     save_figure(fig, "fig_stages.png")
 
 
-def plot_cooccurrence(graph, frequencies, chinese_font, edge_threshold):
+def plot_cooccurrence(graph, frequencies, chinese_font, edge_threshold,
+                      community_of=None, modularity=0.0):
     fig, ax = plt.subplots(figsize=(14, 12))
     active_nodes = [word for word in graph if graph.degree(word) > 0]
     isolated_nodes = [word for word in graph if graph.degree(word) == 0]
@@ -182,27 +183,187 @@ def plot_cooccurrence(graph, frequencies, chinese_font, edge_threshold):
     node_freq = np.array([frequencies[word] for word in graph.nodes], dtype=float)
     max_freq = node_freq.max() if len(node_freq) else 1.0
     node_sizes = 300 + 2200 * np.sqrt(node_freq / max_freq)
-    norm = Normalize(vmin=node_freq.min(), vmax=max_freq)
+    weights = [data["weight"] for _, _, data in graph.edges(data=True)] or [1]
+    max_weight = max(weights)
     nx.draw_networkx_edges(
         graph, positions, ax=ax, edge_color=COLORS[1], alpha=0.38,
-        width=[0.4 + 2.2 * np.log1p(graph[u][v]["weight"]) / np.log1p(max(
-            nx.get_edge_attributes(graph, "weight").values()
-        )) for u, v in graph.edges]
+        width=[
+            0.4 + 2.2 * np.log1p(data["weight"]) / np.log1p(max_weight)
+            for _, _, data in graph.edges(data=True)
+        ]
+    )
+    communities = (
+        sorted({community_of[word] for word in graph.nodes}) if community_of else [0]
+    )
+    color_map = {
+        community: GRAPH_COLORS[(community - 1) % len(GRAPH_COLORS)]
+        for community in communities
+    }
+    node_colors = (
+        [color_map[community_of[word]] for word in graph.nodes]
+        if community_of else SEQ_COLORS[2]
     )
     nx.draw_networkx_nodes(
-        graph, positions, ax=ax, node_size=node_sizes, node_color=node_freq,
-        cmap=SEQ_CMAP, alpha=0.92, linewidths=0.7, edgecolors="white"
+        graph, positions, ax=ax, node_size=node_sizes, node_color=node_colors,
+        alpha=0.92, linewidths=0.7, edgecolors="white"
     )
     nx.draw_networkx_labels(
         graph, positions, ax=ax, font_family=chinese_font, font_size=9,
         font_color="#333333"
     )
-    colorbar = fig.colorbar(ScalarMappable(norm=norm, cmap=SEQ_CMAP), ax=ax, shrink=0.55, pad=0.01)
-    colorbar.set_label("词频")
+    # 颜色改为编码卢万社区，词频由节点面积表达，故用图例替代色条。
+    handles = [
+        plt.Line2D(
+            [], [], marker="o", linestyle="", markersize=8,
+            markerfacecolor=color_map[community], markeredgecolor="white",
+            label=f"社区{community}",
+        )
+        for community in communities
+    ]
+    ax.legend(handles=handles, loc="lower right", frameon=False, fontsize=9, ncol=2)
     ax.set_title(
-        f"高频词共现网络（Top{len(graph)}词，窗口={COOC_WINDOW}，边权≥{edge_threshold}）",
+        f"高频词共现网络（Top{len(graph)}词，{len(communities)}个社区，"
+        f"模块度={modularity:.3f}，窗口={COOC_WINDOW}，边权≥{edge_threshold}）",
         pad=18
     )
     ax.axis("off")
     fig.tight_layout()
     save_figure(fig, "fig_cooc_network.png")
+
+
+EMOTION_CN = {
+    "angry": "愤怒", "fear": "恐惧", "happy": "快乐",
+    "neutral": "中性", "sad": "悲伤", "surprise": "惊奇",
+}
+
+
+def plot_alert_control(weekly, history, alerts):
+    """两指标 ×（EWMA 控制图 / CUSUM）四联图，标出同时触发预警的周。"""
+    fig, axes = plt.subplots(2, 2, figsize=(13, 8), sharex=True)
+    ewma_limit = EWMA_LIMIT * np.sqrt(EWMA_LAMBDA / (2 - EWMA_LAMBDA))
+    specs = [("n_posts", "周发文量"), ("negative_ratio", "负向情绪占比")]
+    for row, (indicator, name) in enumerate(specs):
+        z_scores = history[f"z_{indicator}"]
+        ewma = history[f"ewma_{indicator}"]
+        cusum = history[f"cusum_{indicator}"]
+        left = axes[row, 0]
+        left.plot(weekly.index, z_scores, color="#C9C4C0", linewidth=1.0, label="稳健标准化偏差")
+        left.plot(weekly.index, ewma, color=SEQ_COLORS[-1], linewidth=2.0, label="EWMA")
+        left.axhline(ewma_limit, color=COLORS[0], linestyle="--", linewidth=1.2, label="控制上限")
+        left.axhline(0, color="#999999", linewidth=0.8)
+        marked = alerts[alerts["indicator"] == indicator] if not alerts.empty else alerts
+        if not marked.empty:
+            dates = pd.to_datetime(marked["date"])
+            left.scatter(dates, marked["ewma_z"], s=55, color=COLORS[0],
+                         edgecolor=SEQ_COLORS[-1], linewidth=1.0, zorder=4, label="预警周")
+        left.set_title(f"{name} · EWMA 控制图", fontsize=13)
+        left.set_ylabel("标准化偏差")
+        style_axes(left)
+        left.legend(frameon=False, fontsize=9, loc="upper left")
+
+        right = axes[row, 1]
+        right.plot(weekly.index, cusum, color=SEQ_COLORS[-1], linewidth=2.0, label="CUSUM")
+        right.axhline(CUSUM_LIMIT, color=COLORS[0], linestyle="--", linewidth=1.2,
+                      label=f"判定阈值 h={CUSUM_LIMIT:g}")
+        right.fill_between(weekly.index, cusum, CUSUM_LIMIT,
+                           where=cusum > CUSUM_LIMIT, color=COLORS[0], alpha=0.35)
+        right.set_title(f"{name} · CUSUM 累积偏移", fontsize=13)
+        right.set_ylabel("累积和")
+        style_axes(right)
+        right.legend(frameon=False, fontsize=9, loc="upper left")
+    for ax in axes[-1]:
+        format_month_axis(ax)
+    fig.suptitle("预警统计：STL 去季节后的控制图诊断", fontsize=16, fontweight="bold")
+    fig.text(
+        0.01, 0.01,
+        "注：偏差以当前周之前 8 周的稳健中位数与 MAD 标准化；EWMA 平滑揭示短期突增，"
+        "CUSUM 累积揭示持续偏移。",
+        fontsize=9, color="#666666"
+    )
+    fig.tight_layout(rect=[0, 0.03, 1, 0.94])
+    save_figure(fig, "fig_alert_control.png")
+
+
+def plot_engagement_analysis(df, describe, test_row):
+    """互动率与平均秩对比；互动量中位数为 0，箱线图会塌缩，故用有互动占比代替。"""
+    fig, axes = plt.subplots(1, 2, figsize=(13, 5.6))
+    names = [EMOTION_CN[label] for label in LABELS]
+    rates = [
+        float((df.loc[df["pred_label"] == label, "engagement"] > 0).mean())
+        for label in LABELS
+    ]
+    bars = axes[0].bar(names, rates, color=COLORS, edgecolor="#8A7570", linewidth=0.6)
+    axes[0].bar_label(bars, labels=[f"{v:.1%}" for v in rates], fontsize=9, padding=2)
+    axes[0].yaxis.set_major_formatter(PercentFormatter(1.0))
+    axes[0].set_ylim(0, max(max(rates) * 1.22, 0.02))
+    axes[0].set_ylabel("有互动微博占比")
+    statistic = test_row["statistic"] if test_row is not None else np.nan
+    p_value = test_row["p_value"] if test_row is not None else np.nan
+    axes[0].set_title(
+        f"互动率对比（Kruskal-Wallis H={statistic:.1f}，p={p_value:.2e}）", fontsize=13
+    )
+    style_axes(axes[0])
+
+    part = describe[describe["metric"] == "engagement"].set_index("label").reindex(LABELS)
+    rank_bars = axes[1].bar(
+        names, part["mean_rank"], color=COLORS, edgecolor="#8A7570", linewidth=0.6
+    )
+    axes[1].bar_label(rank_bars, fmt="%.0f", fontsize=9, padding=2)
+    axes[1].set_ylabel("平均秩")
+    axes[1].set_title("互动量的情绪平均秩（越高互动越强）", fontsize=13)
+    style_axes(axes[1])
+    fig.tight_layout()
+    save_figure(fig, "fig_engagement.png")
+
+
+def plot_stage_networks(stage_graphs, chinese_font):
+    """分阶段高频词网络小图矩阵，颜色编码各阶段内部的卢万社区。"""
+    count = len(stage_graphs)
+    if not count:
+        return
+    columns = 2
+    rows = int(np.ceil(count / columns))
+    fig, axes = plt.subplots(rows, columns, figsize=(7 * columns, 5.6 * rows))
+    axes = np.atleast_1d(axes).ravel()
+    for ax, item in zip(axes, stage_graphs):
+        graph = item["graph"]
+        frequencies = item["frequencies"]
+        community_of = item["community_of"]
+        active = [word for word in graph if graph.degree(word) > 0]
+        positions = (
+            nx.spring_layout(
+                graph.subgraph(active), seed=RANDOM_SEED,
+                k=3.0 / np.sqrt(max(len(active), 1)), iterations=300, weight=None,
+            ) if active else {}
+        )
+        freq = np.array([frequencies[word] for word in active], dtype=float)
+        sizes = 200 + 1300 * np.sqrt(freq / (freq.max() or 1.0)) if len(active) else []
+        active_communities = {community_of[word] for word in active}
+        colors = [
+            GRAPH_COLORS[(community_of[word] - 1) % len(GRAPH_COLORS)]
+            for word in active
+        ]
+        # 只绘制有连边的词：孤立词会退化为底色小点，反而干扰阶段间对比。
+        nx.draw_networkx_edges(
+            graph.subgraph(active), positions, ax=ax,
+            edge_color=COLORS[1], alpha=0.4, width=0.7,
+        )
+        nx.draw_networkx_nodes(
+            graph.subgraph(active), positions, ax=ax, node_size=sizes,
+            node_color=colors, alpha=0.92, linewidths=0.6, edgecolors="white",
+        )
+        nx.draw_networkx_labels(
+            graph.subgraph(active), positions, ax=ax, font_family=chinese_font,
+            font_size=8, font_color="#333333",
+        )
+        ax.set_title(
+            f"{item['stage_name']}（{len(active)}节点/{graph.number_of_edges()}边/"
+            f"{len(active_communities)}社区）",
+            fontsize=11
+        )
+        ax.axis("off")
+    for ax in axes[count:]:
+        ax.axis("off")
+    fig.suptitle("分阶段高频词共现网络演化", fontsize=16, fontweight="bold")
+    fig.tight_layout(rect=[0, 0, 1, 0.95])
+    save_figure(fig, "fig_cooc_stage_compare.png")
