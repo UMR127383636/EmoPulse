@@ -12,3 +12,5 @@ transformers==4.41.2
 streamlit
 plotly
 pyarrow
+scipy
+statsmodels

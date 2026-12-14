@@ -1,5 +1,8 @@
 """Run after topics.py. Export examples and a duplicate-sensitivity check."""
 from pathlib import Path
+import os
+if not os.environ.get("EMOPULSE_ANALYSIS_ROOT"):
+    raise SystemExit("Use python rebuild_timeline_bert.py for current BERT analysis.")
 import pandas as pd
 from matplotlib import pyplot as plt
 root=Path(__file__).resolve().parents[1]

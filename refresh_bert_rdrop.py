@@ -130,6 +130,7 @@ def build(predictor, stage, batch_size):
 
 
 def main():
+    raise SystemExit("Historical refresh disabled. Use rebuild_timeline_bert.py or explicit BERT CLI for new text.")
     ap = argparse.ArgumentParser(description=__doc__)
     ap.add_argument('--device', choices=['cuda','cpu'], default=None)
     ap.add_argument('--batch-size', type=int, default=16)

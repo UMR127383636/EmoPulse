@@ -1,4 +1,7 @@
 from pathlib import Path
+import os
+if not os.environ.get("EMOPULSE_ANALYSIS_ROOT"):
+    raise SystemExit("Use python rebuild_timeline_bert.py for current BERT analysis.")
 import numpy as np
 import pandas as pd
 import matplotlib
@@ -14,7 +17,7 @@ for candidate in ("C:/Windows/Fonts/msyh.ttc","C:/Windows/Fonts/simhei.ttf",
         font=candidate
         break
 if font is None:
-    raise RuntimeError("请安装微软雅黑、黑体或 Noto Sans CJK SC 中文字体后重跑 refresh_r05.py")
+    raise RuntimeError("请安装微软雅黑、黑体或 Noto Sans CJK SC 中文字体后重跑 rebuild_timeline_bert.py")
 font_manager.fontManager.addfont(font)
 plt.rcParams['font.family']=font_manager.FontProperties(fname=font).get_name()
 names=pd.read_csv(root/'topic/topic_name.csv').set_index('topic_id').topic_name
@@ -39,7 +42,7 @@ fig.tight_layout()
 fig.savefig(root/'figures/fig_topic_share.png',dpi=180)
 plt.close(fig)
 kw=pd.read_csv(root/'topic/topic_keywords.csv')
-for j,g in kw.groupby('topic_id'):
+for j,g in kw[kw.topic_id.isin(t.index)].groupby('topic_id'):
     img=Image.new('RGB',(1200,640),'white')
     draw=ImageDraw.Draw(img)
     occupied=[]

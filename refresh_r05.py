@@ -16,6 +16,7 @@ def dump(p,d):
     tmp.replace(p)
 
 def main():
+    raise SystemExit("Historical refresh disabled. Use rebuild_timeline_bert.py or explicit BERT CLI for new text.")
     ap=argparse.ArgumentParser(description=__doc__)
     ap.add_argument('--reference',type=Path,help='Optional original R05 test_predictions.csv for exact per-row comparison')
     ap.add_argument('--force',action='store_true',help='Refresh again even if already completed')

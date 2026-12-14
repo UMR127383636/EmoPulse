@@ -1,4 +1,7 @@
 from pathlib import Path
+import os
+if not os.environ.get("EMOPULSE_ANALYSIS_ROOT"):
+    raise SystemExit("Use python rebuild_timeline_bert.py for current BERT analysis.")
 import pandas as pd
 root=Path(__file__).resolve().parent
 p=pd.read_csv(root.parents[1]/'model_train/out/weibocov_pred.csv',dtype={'_id':str})
@@ -12,4 +15,4 @@ ratio=counts.div(counts.sum(axis=1),axis=0)
 t=ratio.assign(dominant_emotion=ratio.idxmax(axis=1))
 t.insert(0,'n_posts',counts.sum(axis=1))
 t.reset_index().to_csv(root/'topic_emotion_table.csv',index=False,encoding='utf-8-sig')
-print('Updated topic emotions using R05:',int(t.n_posts.sum()))
+print('Updated topic emotions using BERT R-Drop:',int(t.n_posts.sum()))

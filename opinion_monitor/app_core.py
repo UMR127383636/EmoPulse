@@ -1,11 +1,12 @@
 # -*- coding: utf-8 -*-
-"""系统数据与计算层：读取预测结果、筛选聚合、动态预警、共现网络和 BERT R-Drop 推理封装。
+"""系统数据与计算层：读取预测结果、筛选聚合、动态预警、共现网络和 BERT 推理封装。
 
 界面层见 app.py；本模块不写任何文件，所有结果都在内存中返回。
 """
 from __future__ import annotations
 
 import json
+import hashlib
 import sys
 from pathlib import Path
 
@@ -18,47 +19,48 @@ BASE_DIR = Path(__file__).resolve().parent
 PACKAGE_DIR = BASE_DIR.parent
 BERT_DIR = PACKAGE_DIR / "model_train" / "bert"
 RESULT_ROOT = PACKAGE_DIR / "bert_rdrop10_s42_results"
-EXPECTED_SHA256 = "ef77a104b84e606ca60e207b038b35abcd96735282847cb71577e5859bf8661c"
+PRED_CSV = RESULT_ROOT / "model_train/out/weibocov_pred.csv"
+MEMBER_RESULTS = RESULT_ROOT / "model_train/out/member_results"
+TIMELINE_DIR = RESULT_ROOT / "opinion_monitor/timeline"
+TOPIC_DIR = RESULT_ROOT / "opinion_monitor/topic"
+FIGURE_DIR = RESULT_ROOT / "opinion_monitor/figures"
+WEIGHTS_SHA = "ef77a104b84e606ca60e207b038b35abcd96735282847cb71577e5859bf8661c"
 
+def file_sha(path):
+    with path.open("rb") as stream:
+        return hashlib.file_digest(stream, "sha256").hexdigest()
 
+@st.cache_data(show_spinner=False)
 def result_ready():
     try:
-        manifest = json.loads((RESULT_ROOT / "manifest.json").read_text(encoding="utf-8"))
-        required = [
-            "model_train/out/weibocov_pred.csv",
-            "model_train/out/member_results/eval_bert.json",
-            "opinion_monitor/timeline/stages.csv",
-            "opinion_monitor/timeline/weekly_stats.csv",
-            "opinion_monitor/topic/topic_emotion_table.csv",
-            "opinion_monitor/topic/doc_topic_dist.csv",
-        ]
-        return (manifest.get("completed") is True
-                and manifest.get("model") == "bert_rdrop10_s42"
-                and manifest.get("weights_sha256") == EXPECTED_SHA256
-                and manifest.get("test_records") == 8000
-                and manifest.get("weibo_records") == 12000
-                and all((RESULT_ROOT / path).is_file() for path in required))
-    except (OSError, ValueError, TypeError):
+        m = json.loads((RESULT_ROOT / "manifest.json").read_text(encoding="utf-8"))
+        u = m.get("timeline_upgrade", {})
+        names = ("weekly_stats.csv", "alerts.csv", "stages.csv", "stage_selection.csv", "stage_stability.csv", "stage_network_summary.csv", "engagement_test.csv")
+        return (m.get("completed") is True and m.get("model") == "bert_rdrop10_s42"
+                and m.get("weights_sha256") == WEIGHTS_SHA
+                and m.get("test_records") == 8000 and m.get("weibo_records") == 12000
+                and u.get("completed") is True and u.get("source_prediction_sha256") == m.get("weibo_prediction_sha256")
+                and file_sha(PRED_CSV) == m.get("weibo_prediction_sha256")
+                and file_sha(MEMBER_RESULTS / "pred_bert_rdrop10_s42_test.csv") == m.get("test_prediction_sha256")
+                and (MEMBER_RESULTS / "eval_bert.json").is_file()
+                and all(n in u.get("outputs", {}) for n in names)
+                and all(n in u.get("topic_outputs", {}) for n in ("analysis_tokens.csv", "doc_topic_dist.csv", "topic_emotion_table.csv"))
+                and bool(u.get("figures")) and bool(u.get("dictionaries")) and bool(u.get("source_code"))
+                and all(file_sha(TIMELINE_DIR / n) == v for n, v in u["outputs"].items())
+                and all(file_sha(TOPIC_DIR / n) == v for n, v in u["topic_outputs"].items())
+                and all(file_sha(FIGURE_DIR / n) == v for n, v in u["figures"].items())
+                and all(file_sha(PACKAGE_DIR / "data/dict" / n) == v for n, v in u["dictionaries"].items())
+                and all(file_sha(PACKAGE_DIR / n) == v for n, v in u["source_code"].items()))
+    except (OSError, ValueError, TypeError, KeyError):
         return False
 
-
 BERT_RESULTS_READY = result_ready()
-try:
-    R05_RESULTS_READY = json.loads((PACKAGE_DIR / "R05_delivery_manifest.json").read_text(encoding="utf-8")).get("completed") is True
-except (OSError, ValueError, TypeError):
-    R05_RESULTS_READY = False
-RESULTS_READY = BERT_RESULTS_READY or R05_RESULTS_READY
-RESULT_MODEL_NAME = "BERT R-Drop (seed 42)" if BERT_RESULTS_READY else "RoBERTa R05（历史结果）"
-DATA_ROOT = RESULT_ROOT if BERT_RESULTS_READY else PACKAGE_DIR
-PRED_CSV = DATA_ROOT / "model_train" / "out" / "weibocov_pred.csv"
-MEMBER_RESULTS = DATA_ROOT / "model_train" / "out" / "member_results"
-TIMELINE_DIR = DATA_ROOT / "opinion_monitor" / "timeline"
-TOPIC_DIR = DATA_ROOT / "opinion_monitor" / "topic"
-FIGURE_DIR = DATA_ROOT / "opinion_monitor" / "figures"
-
 sys.path.insert(0, str(BASE_DIR / "timeline"))
-from settings import COLORS, LABELS, NEGATIVE_LABELS  # noqa: E402
+from alert_analysis import detect_alerts  # noqa: E402
+from cooc_analysis import describe_graph  # noqa: E402
 from data_processing import clean_tokens  # noqa: E402
+from engagement_analysis import analyse_engagement  # noqa: E402
+from settings import COLORS, GRAPH_COLORS, LABELS, NEGATIVE_LABELS  # noqa: E402
 
 EMOTION_CN = {
     "angry": "愤怒",
@@ -81,6 +83,10 @@ def load_base() -> pd.DataFrame:
     df = pd.read_csv(
         PRED_CSV, encoding="utf-8-sig", dtype={"_id": str}, usecols=columns
     )
+    analysis = pd.read_csv(TOPIC_DIR / "analysis_tokens.csv", dtype={"_id": str}, keep_default_na=False, encoding="utf-8-sig")
+    if not analysis["_id"].is_unique or set(analysis["_id"]) != set(df["_id"]):
+        raise ValueError("Analysis tokens do not match BERT prediction IDs")
+    df = df.drop(columns=["tokens_filtered"]).merge(analysis, on="_id", validate="one_to_one").rename(columns={"tokens_analysis": "tokens_filtered"})
     df["created_at"] = pd.to_datetime(df["created_at"], errors="coerce")
     df = df.dropna(subset=["created_at", "pred_label"]).copy()
     df["week_start"] = df["created_at"].dt.to_period("W-SAT").dt.start_time
@@ -181,55 +187,23 @@ def all_stats_for(freq):
 @st.cache_data(show_spinner=False)
 def alerts_for(start, end, labels, keyword, window, min_history, quantile):
     df = filter_base(load_base(), start, end, labels, keyword)
-    return compute_alerts(df, window, min_history, quantile)
+    documents = documents_for(start, end, labels, keyword)
+    return compute_alerts(df, window, min_history, quantile, documents)
 
 
-def compute_alerts(df, window=8, min_history=4, quantile=0.90):
-    """滚动历史分位数预警；阈值只取当前周之前的数据，并带样本量下限。"""
-    columns = ["date", "alert_type", "indicator", "value", "threshold", "n_posts", "sample_id"]
+def compute_alerts(df, window=8, min_history=4, quantile=0.90, documents=None):
+    """与脚本共用的预警检测：滚动分位 + STL 去季节 + EWMA/CUSUM + BH 校正。"""
+    columns = [
+        "date", "alert_type", "indicator", "value", "threshold", "z_score",
+        "ewma_z", "cusum", "p_value", "q_value", "severity", "source",
+        "wilson_low", "wilson_high", "n_posts", "dominant", "breadth",
+        "related_topic", "drivers", "driver_z", "sample_id",
+    ]
     weekly = period_stats(df, "W")
-    if len(weekly) <= min_history:
+    if len(weekly) <= min_history or df.empty:
         return pd.DataFrame(columns=columns)
-    thresholds = {
-        column: weekly[column].shift(1).rolling(window, min_periods=min_history).quantile(quantile)
-        for column in ("n_posts", "negative_ratio")
-    }
-    support = (
-        weekly["n_posts"].shift(1).rolling(window, min_periods=min_history).median() * 0.5
-    )
-    work = df.reset_index(drop=True)
-    groups = {week: group.index.to_numpy() for week, group in work.groupby("week_start")}
-    rows = []
-    for week in weekly.index:
-        positions = groups.get(week)
-        if positions is None or not len(positions):
-            continue
-        if pd.isna(support.loc[week]) or weekly.at[week, "n_posts"] < support.loc[week]:
-            continue
-        for alert_type, indicator in (
-            ("weekly_volume", "n_posts"),
-            ("negative_emotion", "negative_ratio"),
-        ):
-            threshold = thresholds[indicator].loc[week]
-            value = weekly.at[week, indicator]
-            if pd.isna(threshold) or value <= threshold:
-                continue
-            subset = work.iloc[positions]
-            if indicator == "negative_ratio":
-                negative = subset[subset["pred_label"].isin(NEGATIVE_LABELS)]
-                if len(negative):
-                    subset = negative
-            top = subset.sort_values(["engagement", "confidence"], ascending=False).head(3)
-            rows.append({
-                "date": week,
-                "alert_type": alert_type,
-                "indicator": indicator,
-                "value": float(value),
-                "threshold": float(threshold),
-                "n_posts": int(weekly.at[week, "n_posts"]),
-                "sample_id": ";".join(top["_id"].astype(str)),
-            })
-    return pd.DataFrame(rows, columns=columns)
+    alerts, _ = detect_alerts(df, weekly, documents, window, min_history, quantile)
+    return alerts
 
 
 @st.cache_data(show_spinner="正在计算共现网络…")
@@ -265,15 +239,11 @@ def cooccurrence_for(start, end, labels, keyword, top_n=50, window=5, min_weight
         for (source, target), weight in pair_counts.items()
         if weight >= threshold
     )
-    degree = dict(graph.degree())
-    nodes = pd.DataFrame([
-        {"word": word, "freq": int(frequencies[word]), "degree": int(degree[word])}
-        for word in top_words
-    ])
+    nodes, _, _, _ = describe_graph(graph, frequencies.to_dict())
     edges = pd.DataFrame([
         {"source": s, "target": t, "weight": int(w)}
         for (s, t), w in pair_counts.items() if w >= threshold
-    ]).sort_values(["weight", "source", "target"], ascending=[False, True, True]).reset_index(drop=True)
+    ], columns=["source", "target", "weight"]).sort_values(["weight", "source", "target"], ascending=[False, True, True]).reset_index(drop=True)
     return nodes, edges, int(threshold)
 
 
@@ -284,22 +254,48 @@ def load_stages():
 
 
 @st.cache_data(show_spinner=False)
+def load_stage_quality():
+    """阶段数比较、bootstrap 稳定性与四阶段敏感性划分。"""
+    def read(name):
+        path = TIMELINE_DIR / name
+        return pd.read_csv(path, encoding="utf-8-sig") if path.exists() else pd.DataFrame()
+
+    return {
+        "selection": read("stage_selection.csv"),
+        "stability": read("stage_stability.csv"),
+        "alternative": read("stages_k4_sensitivity.csv"),
+    }
+
+
+@st.cache_data(show_spinner=False)
+def load_stage_network_summary():
+    path = TIMELINE_DIR / "stage_network_summary.csv"
+    return pd.read_csv(path, encoding="utf-8-sig") if path.exists() else pd.DataFrame()
+
+
+@st.cache_data(show_spinner=False)
+def engagement_stats_for(start, end, labels, keyword):
+    df = filter_base(load_base(), start, end, labels, keyword)
+    return analyse_engagement(df)
+
+
+@st.cache_data(show_spinner=False)
 def load_metrics():
     path = MEMBER_RESULTS / "eval_bert.json"
     if not path.exists():
         return {}
     data = json.loads(path.read_text(encoding="utf-8"))
-    expected_model = "bert_rdrop10_s42" if BERT_RESULTS_READY else "roberta_R05"
-    if data.get("model") != expected_model:
-        return {}
     return data.get("test_metrics", {}).get("overall", {})
 
 
-@st.cache_resource(show_spinner="正在加载 BERT R-Drop 模型…")
+@st.cache_resource(show_spinner="正在加载 BERT 模型…")
 def get_predictor():
     sys.path.insert(0, str(BERT_DIR))
     from bert_infer import EmotionPredictor
 
+    weights = BERT_DIR / "save_model/bert_rdrop10_s42/model.safetensors"
+    if file_sha(weights) != WEIGHTS_SHA:
+        raise ValueError("BERT weights mismatch; run git lfs pull.")
     return EmotionPredictor()
 
 
@@ -307,7 +303,7 @@ def get_predictor():
 def predict_texts(texts):
     """返回六类概率，按输入顺序；空文本由界面层提前过滤。"""
     predictor = get_predictor()
-    rows = predictor.predict_batch(list(texts), batch_size=16)
+    rows = predictor.predict_batch(list(texts), batch_size=8)
     return [
         {
             "text": row["text"],

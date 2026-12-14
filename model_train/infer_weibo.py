@@ -8,6 +8,7 @@ sys.path.insert(0, str(ROOT))
 from model_train.bert.bert_infer import EmotionPredictor, LABELS
 
 def main():
+    raise SystemExit("Historical refresh disabled. Use rebuild_timeline_bert.py or explicit BERT CLI for new text.")
     ap=argparse.ArgumentParser()
     ap.add_argument('--input',type=Path,default=ROOT/'data/clean/weibocov_monitor_input.csv')
     ap.add_argument('--output',type=Path,default=ROOT/'model_train/out/weibocov_pred.csv')
