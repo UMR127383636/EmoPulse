@@ -14,3 +14,4 @@ plotly
 pyarrow
 scipy
 statsmodels
+ruptures
