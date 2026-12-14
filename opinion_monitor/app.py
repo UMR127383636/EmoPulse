@@ -446,8 +446,9 @@ def render_stages(df):
 
 def render_alerts(df, start, end, labels, keyword):
     st.caption(
-        "阈值 = 当前周之前若干周的分位数，并限制当周样本量不低于历史中位数的一半，"
-        "全部参数可调，调整后立即重算。"
+        "六类情绪各自建立滚动分位阈值（不再只合并成负向一条线），"
+        "并叠加 STL 去季节、EWMA/CUSUM 控制图与 BH 多重校正；"
+        "当周样本量低于历史中位数一半时跳过，全部参数可调，调整后立即重算。"
     )
     c1, c2, c3 = st.columns(3)
     window = c1.slider("历史窗口（周）", 4, 16, 8, key="alert_window")
@@ -460,9 +461,19 @@ def render_alerts(df, start, end, labels, keyword):
     if alerts.empty:
         st.info("当前筛选条件下未触发预警，或可用历史周数不足。")
         return
+    type_labels = {
+        "weekly_volume": "发文量异常",
+        "negative_emotion": "负向合计异常",
+        "emotion_structure": "情绪结构异常",
+        "emotion_shift": "主导情绪切换",
+    }
+    type_labels.update(
+        {f"emotion_{label}": f"{EMOTION_CN[label]}占比异常" for label in LABELS}
+    )
+    options = [key for key in type_labels if key in set(alerts["alert_type"])]
     kinds = st.multiselect(
-        "预警类型", ["weekly_volume", "negative_emotion"], default=["weekly_volume", "negative_emotion"],
-        format_func=lambda v: {"weekly_volume": "发文量异常", "negative_emotion": "负向情绪异常"}[v],
+        "预警类型", options, default=options,
+        format_func=lambda v: type_labels.get(v, v),
         key="alert_kinds",
     )
     shown = alerts[alerts["alert_type"].isin(kinds)]
@@ -472,44 +483,52 @@ def render_alerts(df, start, end, labels, keyword):
         return
 
     view = shown.copy()
-    view["alert_type"] = view["alert_type"].map(
-        {"weekly_volume": "发文量异常", "negative_emotion": "负向情绪异常"}
-    )
+    view["alert_type"] = view["alert_type"].map(type_labels).fillna(view["alert_type"])
+    view["dominant"] = view["dominant"].map(EMOTION_CN).fillna(view["dominant"])
     view["date"] = pd.to_datetime(view["date"]).dt.strftime("%Y-%m-%d")
-    view["value"] = view.apply(
-        lambda r: f"{r['value']:.1%}" if r["indicator"] == "negative_ratio" else f"{r['value']:.0f}",
-        axis=1,
-    )
-    view["threshold"] = view.apply(
-        lambda r: f"{r['threshold']:.1%}" if r["indicator"] == "negative_ratio" else f"{r['threshold']:.0f}",
-        axis=1,
-    )
+
+    def format_value(row, column):
+        indicator = row["indicator"]
+        if indicator == "n_posts":
+            return f"{row[column]:.0f}"
+        return f"{row[column]:.1%}"
+
+    view["value"] = view.apply(lambda r: format_value(r, "value"), axis=1)
+    view["threshold"] = view.apply(lambda r: format_value(r, "threshold"), axis=1)
     view["severity"] = view["severity"].map({"high": "高", "medium": "中", "low": "低"})
     view["q_value"] = view["q_value"].map(lambda v: f"{v:.3f}" if pd.notna(v) else "—")
     view["z_score"] = view["z_score"].map(lambda v: f"{v:.2f}" if pd.notna(v) else "—")
     view["source"] = view["source"].map(
         lambda s: " + ".join(
-            {"quantile": "历史分位", "ewma": "EWMA", "cusum": "CUSUM"}.get(part, part)
+            {"quantile": "历史分位", "ewma": "EWMA", "cusum": "CUSUM", "rule": "结构规则"}
+            .get(part, part)
             for part in str(s).split("+") if part
         ) or "—"
     )
     view = view.rename(columns={
         "date": "周起始", "alert_type": "类型", "value": "实际值", "threshold": "阈值",
         "z_score": "稳健 z", "q_value": "q 值（BH）", "severity": "严重度",
-        "source": "触发来源", "n_posts": "当周条数",
+        "source": "触发来源", "n_posts": "当周条数", "dominant": "主导情绪",
+        "breadth": "同周偏离情绪数",
     })
     st.dataframe(
-        view[["周起始", "类型", "实际值", "阈值", "稳健 z", "q 值（BH）", "严重度", "触发来源", "当周条数"]],
+        view[[
+            "周起始", "类型", "实际值", "阈值", "稳健 z", "q 值（BH）",
+            "严重度", "触发来源", "主导情绪", "同周偏离情绪数", "当周条数",
+        ]],
         use_container_width=True, hide_index=True,
     )
     st.caption(
-        "q 值为对全部周×指标同时检验做 Benjamini-Hochberg 校正后的结果；"
-        "严重度按 q≤0.01 / q≤0.05 / 其余划分。触发来源标明该周由哪条规则命中。"
+        "六类情绪各自做基线，占比类指标需同时越过分位阈值且稳健 z≥2 才计入；"
+        "q 值为对全部周×指标同时检验做 Benjamini-Hochberg 校正后的结果，"
+        "严重度按 q≤0.01 / q≤0.05 / 其余划分，同周有 3 类及以上情绪同时偏离时上调一级；"
+        "“主导情绪切换”行的阈值为切换前该情绪占比。"
     )
     st.download_button("下载预警表", csv_bytes(shown), "alerts.csv", "text/csv")
 
     options = [
-        f"{row.date} · {row.alert_type} · {row.value:.3f}"
+        f"{row.date} · {type_labels.get(row.alert_type, row.alert_type)} · "
+        f"{row.value:.3f}"
         for row in shown.itertuples()
     ]
     chosen = st.selectbox("查看某条预警的归因与代表样本", options, index=0)
@@ -531,7 +550,7 @@ def render_alerts(df, start, end, labels, keyword):
         ))
     if pd.notna(record.get("wilson_low")):
         st.caption(
-            f"负向占比的 Wilson 95% 区间：[{record['wilson_low']:.1%}, {record['wilson_high']:.1%}]，"
+            f"该类情绪占比的 Wilson 95% 区间：[{record['wilson_low']:.1%}, {record['wilson_high']:.1%}]，"
             "用于判断上升是否超出小样本抽样波动。"
         )
     ids = [token for token in str(record["sample_id"]).split(";") if token]

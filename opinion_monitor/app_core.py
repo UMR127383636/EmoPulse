@@ -157,7 +157,12 @@ def alerts_for(start, end, labels, keyword, window, min_history, quantile):
 
 def compute_alerts(df, window=8, min_history=4, quantile=0.90, documents=None):
     """与脚本共用的预警检测：滚动分位 + STL 去季节 + EWMA/CUSUM + BH 校正。"""
-    columns = ["date", "alert_type", "indicator", "value", "threshold", "n_posts", "sample_id"]
+    columns = [
+        "date", "alert_type", "indicator", "value", "threshold", "z_score",
+        "ewma_z", "cusum", "p_value", "q_value", "severity", "source",
+        "wilson_low", "wilson_high", "n_posts", "dominant", "breadth",
+        "related_topic", "drivers", "driver_z", "sample_id",
+    ]
     weekly = period_stats(df, "W")
     if len(weekly) <= min_history or df.empty:
         return pd.DataFrame(columns=columns)

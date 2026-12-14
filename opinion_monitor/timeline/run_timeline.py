@@ -49,10 +49,14 @@ def validate_outputs(df, weekly, alerts, stages, graph, stage_summary, tests):
             alerts["source"].str.contains("ewma|cusum", regex=True)
             & (alerts["q_value"] <= BH_ALPHA)
         )
-        if not (over_threshold | control_only).all():
+        # 主导情绪切换是规则型事件，不依赖“超过分位阈值”这一条件。
+        rule_shift = alerts["alert_type"] == "emotion_shift"
+        if not (over_threshold | control_only | rule_shift).all():
             raise AssertionError("预警记录既未超过分位阈值，也无通过校正的控制图信号")
         if not alerts["severity"].isin({"high", "medium", "low"}).all():
             raise AssertionError("预警严重度取值非法")
+        if not alerts["dominant"].isin(LABELS).all():
+            raise AssertionError("预警记录缺少主导情绪标注")
     if int(stages["n_posts"].sum()) != len(df):
         raise AssertionError("阶段统计未完整覆盖输入数据")
     if not (stages["n_weeks"] >= STAGE_MIN_WEEKS).all():

@@ -238,15 +238,59 @@ EMOTION_CN = {
 
 
 def plot_alert_control(weekly, history, alerts):
-    """两指标 ×（EWMA 控制图 / CUSUM）四联图，标出同时触发预警的周。"""
-    fig, axes = plt.subplots(2, 2, figsize=(13, 8), sharex=True)
+    """上图：六类情绪稳健 z 热力图（横跨整行）；下图：发文量与负向占比的 EWMA/CUSUM 诊断。"""
+    fig = plt.figure(figsize=(14, 11))
+    layout = fig.add_gridspec(3, 2, height_ratios=[1.15, 1, 1], hspace=0.38, wspace=0.18)
+    heat = fig.add_subplot(layout[0, :])
+    panels = [
+        ("n_posts", "周发文量", fig.add_subplot(layout[1, 0]), fig.add_subplot(layout[1, 1])),
+        ("negative_ratio", "负向情绪占比", fig.add_subplot(layout[2, 0]), fig.add_subplot(layout[2, 1])),
+    ]
+
+    # 六类情绪 × 周的稳健 z：正向越高代表该类情绪突然变多，负向代表突然变少。
+    z_matrix = np.vstack([
+        history[f"z_{label}_ratio"].to_numpy(dtype=float) for label in LABELS
+    ])
+    x_positions = np.arange(len(weekly) + 1)
+    mesh = heat.pcolormesh(
+        x_positions, np.arange(len(LABELS) + 1), z_matrix,
+        cmap="RdBu_r", vmin=-3, vmax=3, shading="flat",
+    )
+    heat.set_yticks(np.arange(len(LABELS)) + 0.5)
+    heat.set_yticklabels([EMOTION_CN[label] for label in LABELS])
+    heat.invert_yaxis()
+    month_ticks = [0] + [
+        position for position in range(1, len(weekly))
+        if weekly.index[position].month != weekly.index[position - 1].month
+    ]
+    heat.set_xticks(month_ticks)
+    heat.set_xticklabels(
+        [weekly.index[position].strftime("%Y-%m") for position in month_ticks],
+        rotation=45, ha="right",
+    )
+    heat.set_title("六类情绪稳健 z（红=骤增，蓝=骤减）", fontsize=13)
+    heat.grid(False)
+    fig.colorbar(mesh, ax=heat, pad=0.01, fraction=0.04, label="稳健 z")
+
+    # 主导情绪切换周用竖虚线标出，便于把结构性事件和逐类情绪的涨落对照起来。
+    shift_dates = []
+    if not alerts.empty:
+        shift_dates = pd.to_datetime(
+            alerts.loc[alerts["alert_type"] == "emotion_shift", "date"]
+        ).tolist()
+    week_positions = {stamp: position for position, stamp in enumerate(weekly.index)}
+    for stamp in shift_dates:
+        if stamp in week_positions:
+            heat.axvline(week_positions[stamp], color="#B5651D", linestyle=":", linewidth=1.0)
+        for _, _, left_ax, right_ax in panels:
+            for ax in (left_ax, right_ax):
+                ax.axvline(stamp, color="#B5651D", linestyle=":", linewidth=1.0, alpha=0.8)
+
     ewma_limit = EWMA_LIMIT * np.sqrt(EWMA_LAMBDA / (2 - EWMA_LAMBDA))
-    specs = [("n_posts", "周发文量"), ("negative_ratio", "负向情绪占比")]
-    for row, (indicator, name) in enumerate(specs):
+    for indicator, name, left, right in panels:
         z_scores = history[f"z_{indicator}"]
         ewma = history[f"ewma_{indicator}"]
         cusum = history[f"cusum_{indicator}"]
-        left = axes[row, 0]
         left.plot(weekly.index, z_scores, color="#C9C4C0", linewidth=1.0, label="稳健标准化偏差")
         left.plot(weekly.index, ewma, color=SEQ_COLORS[-1], linewidth=2.0, label="EWMA")
         left.axhline(ewma_limit, color=COLORS[0], linestyle="--", linewidth=1.2, label="控制上限")
@@ -261,7 +305,6 @@ def plot_alert_control(weekly, history, alerts):
         style_axes(left)
         left.legend(frameon=False, fontsize=9, loc="upper left")
 
-        right = axes[row, 1]
         right.plot(weekly.index, cusum, color=SEQ_COLORS[-1], linewidth=2.0, label="CUSUM")
         right.axhline(CUSUM_LIMIT, color=COLORS[0], linestyle="--", linewidth=1.2,
                       label=f"判定阈值 h={CUSUM_LIMIT:g}")
@@ -271,16 +314,16 @@ def plot_alert_control(weekly, history, alerts):
         right.set_ylabel("累积和")
         style_axes(right)
         right.legend(frameon=False, fontsize=9, loc="upper left")
-    for ax in axes[-1]:
-        format_month_axis(ax)
-    fig.suptitle("预警统计：STL 去季节后的控制图诊断", fontsize=16, fontweight="bold")
+        format_month_axis(left)
+        format_month_axis(right)
+    fig.suptitle("预警统计：六类情绪热力图与控制图诊断", fontsize=16, fontweight="bold")
     fig.text(
         0.01, 0.01,
-        "注：偏差以当前周之前 8 周的稳健中位数与 MAD 标准化；EWMA 平滑揭示短期突增，"
-        "CUSUM 累积揭示持续偏移。",
+        "注：偏差以当前周之前 8 周的稳健中位数与 MAD 标准化；热力图逐类情绪着色，"
+        "竖虚线为主导情绪切换周；EWMA 平滑揭示短期突增，CUSUM 累积揭示持续偏移。",
         fontsize=9, color="#666666"
     )
-    fig.tight_layout(rect=[0, 0.03, 1, 0.94])
+    fig.subplots_adjust(top=0.93, bottom=0.07, left=0.07, right=0.99)
     save_figure(fig, "fig_alert_control.png")
 
 

@@ -32,6 +32,23 @@ CUSUM_SLACK = 0.5
 CUSUM_LIMIT = 4.0
 BH_ALPHA = 0.05
 WILSON_Z = 1.96
+# 六类情绪独立监测：每类情绪占比各自建基线，而非只合并成一条负向合计。
+# 占比类指标波动小，仅越过分位阈值不够，还要求稳健 z 达到阈值才判为异常。
+EMOTION_MIN_Z = 2.0
+# 单周样本量低于该值时占比极不稳定（曾出现 1 条微博即 100% 的周），不参与基线与检验。
+ALERT_MIN_POSTS = 20
+# 同一周有若干类情绪同时显著偏离时，说明不是单一情绪的偶发波动，需升级严重度。
+BREADTH_MEDIUM = 3
+BREADTH_HIGH = 5
+# 主导情绪切换：新主导需比原主导高出该幅度并连续保持若干周，才认定为切换。
+DOMINANT_SHIFT_MARGIN = 0.05
+DOMINANT_PERSIST_WEEKS = 3
+ALERT_TYPE_CN = {
+    "weekly_volume": "发文量异常",
+    "negative_emotion": "负向合计异常",
+    "emotion_structure": "情绪结构异常",
+    "emotion_shift": "主导情绪切换",
+}
 
 # 预警归因：对数比（log-odds with informative Dirichlet prior，Monroe 等 2008）。
 DRIVER_TOP_N = 5
