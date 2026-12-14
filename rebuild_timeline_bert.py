@@ -30,6 +30,14 @@ def main():
     import pandas as pd
     import numpy as np
     import jieba
+    # Check all downstream dependencies before starting the expensive LDA fit.
+    import ruptures
+    import scipy
+    import statsmodels
+    import networkx
+    import sklearn
+    import matplotlib
+    import PIL
     manifest_path=RESULT/"manifest.json"
     m=json.loads(manifest_path.read_text(encoding="utf-8"))
     check(m.get("completed") is True and m.get("model")=="bert_rdrop10_s42" and m.get("weights_sha256")==WEIGHTS and m.get("weibo_records")==12000 and m.get("test_records")==8000,"Unexpected BERT manifest")
