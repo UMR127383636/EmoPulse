@@ -67,18 +67,68 @@ def main():
         def run(path):
             print("RUN",path.name,flush=True)
             subprocess.run([sys.executable,str(path)],cwd=stage,env=env,check=True)
-        run(topic/"topics.py")
-        assignments=pd.read_csv(topic/"doc_topic_dist.csv",dtype={"_id":str})
-        check(assignments["_id"].is_unique and set(assignments["_id"])==set(pred["_id"]),"Topic assignment IDs mismatch")
-        active=sorted(assignments.loc[assignments.topic_id>=0,"topic_id"].unique())
-        kw=pd.read_csv(topic/"topic_keywords.csv")
-        names=[]
-        for j in active:
-            words=kw[kw.topic_id==j].sort_values("rank").keyword.astype(str).head(3)
-            names.append({"topic_id":int(j),"topic_name":f"主题{j+1}："+ " / ".join(words),"name_status":"关键词暂定名，待人工复核"})
-        pd.DataFrame(names).to_csv(topic/"topic_name.csv",index=False,encoding="utf-8-sig")
-        run(topic/"review.py"); run(topic/"figures.py"); run(topic/"report.py")
-        shutil.copy2(monitor/"analysis_zh.md",topic/"analysis_zh.md")
+        # Checkpoint successful topic outputs locally, outside the tracked working tree.
+        # Invalidate if prediction bytes, dictionaries, topic code or package versions change.
+        from importlib.metadata import version
+        cache_parent=ROOT/".git"/"emopulse_topic_cache"
+        cache_key=hashlib.sha256(json.dumps({
+            "prediction":m["weibo_prediction_sha256"],
+            "dictionaries":{n:sha(dict_dir/n) for n in DICTS},
+            "topic_code":{p.name:sha(p) for p in sorted((ROOT/"opinion_monitor/topic").glob("*.py"))},
+            "analysis_tokens":sha(topic/"analysis_tokens.csv"),
+            "versions":{n:version(n) for n in ("numpy","pandas","jieba","scipy","scikit-learn","matplotlib","Pillow")},
+            "python":sys.version,
+            "schema":1,
+        },sort_keys=True).encode("utf-8")).hexdigest()
+        cache=cache_parent/cache_key
+        def cached_outputs():
+            if not (ROOT/".git").is_dir(): return None
+            try:
+                record=json.loads((cache/"complete.json").read_text(encoding="utf-8"))
+                required={"topic/"+n for n in TOPIC}|{"topic/analysis_zh.md","figures/fig_model_selection.png","figures/fig_topic_emotion_heatmap.png","figures/fig_topic_share.png"}
+                if not required.issubset(record): return None
+                if not all(sha(cache/rel)==digest for rel,digest in record.items()): return None
+                return record
+            except (OSError,ValueError,TypeError): return None
+        cached=cached_outputs()
+        if cached:
+            for rel in cached:
+                dest=monitor/rel
+                dest.parent.mkdir(parents=True,exist_ok=True)
+                shutil.copy2(cache/rel,dest)
+            shutil.copy2(topic/"analysis_zh.md",monitor/"analysis_zh.md")
+            assignments=pd.read_csv(topic/"doc_topic_dist.csv",dtype={"_id":str})
+            check(assignments["_id"].is_unique and set(assignments["_id"])==set(pred["_id"]),"Cached topic assignment IDs mismatch")
+            active=sorted(assignments.loc[assignments.topic_id>=0,"topic_id"].unique())
+            print("Reusing verified LDA checkpoint.",flush=True)
+        else:
+            run(topic/"topics.py")
+            assignments=pd.read_csv(topic/"doc_topic_dist.csv",dtype={"_id":str})
+            check(assignments["_id"].is_unique and set(assignments["_id"])==set(pred["_id"]),"Topic assignment IDs mismatch")
+            active=sorted(assignments.loc[assignments.topic_id>=0,"topic_id"].unique())
+            kw=pd.read_csv(topic/"topic_keywords.csv")
+            names=[]
+            for j in active:
+                words=kw[kw.topic_id==j].sort_values("rank").keyword.astype(str).head(3)
+                names.append({"topic_id":int(j),"topic_name":f"主题{j+1}："+ " / ".join(words),"name_status":"关键词暂定名，待人工复核"})
+            pd.DataFrame(names).to_csv(topic/"topic_name.csv",index=False,encoding="utf-8-sig")
+            run(topic/"review.py"); run(topic/"figures.py"); run(topic/"report.py")
+            shutil.copy2(monitor/"analysis_zh.md",topic/"analysis_zh.md")
+            if (ROOT/".git").is_dir():
+                cache_parent.mkdir(parents=True,exist_ok=True)
+                if cache.exists(): shutil.rmtree(cache)
+                cache.mkdir()
+                record={}
+                for folder in (topic,figures):
+                    for source in folder.iterdir():
+                        if not source.is_file() or source.suffix not in (".csv",".png",".md"): continue
+                        rel=source.relative_to(monitor).as_posix()
+                        dest=cache/rel
+                        dest.parent.mkdir(parents=True,exist_ok=True)
+                        shutil.copy2(source,dest)
+                        record[rel]=sha(dest)
+                (cache/"complete.json").write_text(json.dumps(record,sort_keys=True),encoding="utf-8")
+                print("LDA checkpoint saved locally.",flush=True)
         run(ROOT/"opinion_monitor/timeline/run_timeline.py")
         for folder,outputs in [(topic,TOPIC),(timeline,TIMELINE)]:
             for name in outputs: check((folder/name).is_file(),"Missing output "+name)
