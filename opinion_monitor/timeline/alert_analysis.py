@@ -154,10 +154,10 @@ def _indicator_frame(weekly):
     # 样本量过低的周占比失真，直接置空，既不进基线也不触发预警。
     low_support = weekly["n_posts"].to_numpy(dtype=float) < ALERT_MIN_POSTS
     for label in LABELS:
-        column = work[label].astype(float).to_numpy()
+        column = work[label].to_numpy(dtype=float, copy=True)
         column[low_support] = np.nan
         work[f"{label}_ratio"] = column
-    negative = work["negative_ratio"].astype(float).to_numpy()
+    negative = work["negative_ratio"].to_numpy(dtype=float, copy=True)
     negative[low_support] = np.nan
     work["negative_ratio"] = negative
     entropy, dominant = _emotion_structure(weekly)
