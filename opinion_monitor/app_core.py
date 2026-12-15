@@ -27,7 +27,6 @@ sys.path.insert(0, str(TIMELINE_DIR))
 from alert_analysis import detect_alerts  # noqa: E402
 from cooc_analysis import describe_graph  # noqa: E402
 from data_processing import clean_tokens  # noqa: E402
-from engagement_analysis import analyse_engagement  # noqa: E402
 from settings import COLORS, GRAPH_COLORS, LABELS, NEGATIVE_LABELS  # noqa: E402
 
 EMOTION_CN = {
@@ -235,12 +234,6 @@ def load_stage_quality():
 def load_stage_network_summary():
     path = TIMELINE_DIR / "stage_network_summary.csv"
     return pd.read_csv(path, encoding="utf-8-sig") if path.exists() else pd.DataFrame()
-
-
-@st.cache_data(show_spinner=False)
-def engagement_stats_for(start, end, labels, keyword):
-    df = filter_base(load_base(), start, end, labels, keyword)
-    return analyse_engagement(df)
 
 
 @st.cache_data(show_spinner=False)

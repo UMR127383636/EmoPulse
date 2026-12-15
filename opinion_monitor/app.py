@@ -26,7 +26,6 @@ from app_core import (
     all_stats_for,
     cooccurrence_for,
     emotion_totals,
-    engagement_stats_for,
     filter_base,
     filtered_csv,
     FIGURE_DIR,
@@ -970,96 +969,6 @@ def render_topic_analysis(df, topics):
         )
 
 
-def render_engagement(df, start, end, labels, keyword):
-    st.caption(
-        "互动量 = 点赞 + 转发 + 评论。互动量高度右偏且中位数为 0，"
-        "因此用 Kruskal-Wallis 秩和检验比较六类情绪，并用有互动占比辅助解释。"
-    )
-    describe, tests, pairwise = engagement_stats_for(
-        start, end, tuple(labels), keyword
-    )
-    if tests.empty:
-        st.info("当前筛选下情绪类别不足，无法进行组间比较。")
-        return
-    row = tests[tests["metric"] == "engagement"].iloc[0]
-    c1, c2, c3 = st.columns(3)
-    c1.metric("Kruskal-Wallis H", f"{row['statistic']:.1f}")
-    c2.metric("p 值（BH 校正）", f"{row['q_value']:.2e}")
-    c3.metric("效应量 ε²", f"{row['epsilon_squared']:.4f}",
-              help="ε² 越大表示情绪对互动量的解释力越强，0.01 左右为小效应")
-
-    present = list(describe["label"].drop_duplicates())
-    names = [EMOTION_CN[label] for label in present]
-    colors = [EMOTION_COLORS[label] for label in present]
-    rates = []
-    for label in present:
-        rates.append(float((df.loc[df["pred_label"] == label, "engagement"] > 0).mean()))
-    ranks = describe[describe["metric"] == "engagement"].set_index("label").reindex(present)["mean_rank"]
-
-    fig = make_subplots(rows=1, cols=2, subplot_titles=["有互动微博占比", "互动量的情绪平均秩"])
-    fig.add_trace(go.Bar(
-        x=names, y=rates, marker_color=colors,
-        text=[f"{v:.1%}" for v in rates], textposition="outside",
-        hovertemplate="%{x}：%{y:.1%}<extra></extra>", showlegend=False,
-    ), row=1, col=1)
-    fig.add_trace(go.Bar(
-        x=names, y=ranks, marker_color=colors,
-        text=[f"{v:.0f}" for v in ranks], textposition="outside",
-        hovertemplate="%{x}：平均秩 %{y:.0f}<extra></extra>", showlegend=False,
-    ), row=1, col=2)
-    fig.update_yaxes(tickformat=".0%", rangemode="tozero", row=1, col=1)
-    fig.update_yaxes(rangemode="tozero", row=1, col=2)
-    fig.update_layout(bargap=0.35)
-    show_chart(style_fig(
-        fig, height=380,
-        margin=dict(l=12, r=12, t=50, b=12),
-    ))
-
-    st.markdown("#### 四项互动指标的检验结果")
-    table = tests.rename(columns={
-        "metric_cn": "指标", "n": "样本量", "groups": "组数",
-        "statistic": "H 值", "df": "自由度", "p_value": "p 值",
-        "q_value": "q 值（BH）", "epsilon_squared": "ε²", "significant": "显著",
-    }).copy()
-    table["p 值"] = table["p 值"].map(lambda v: f"{v:.2e}")
-    table["q 值（BH）"] = table["q 值（BH）"].map(lambda v: f"{v:.2e}")
-    table["ε²"] = table["ε²"].map(lambda v: f"{v:.4f}")
-    table["显著"] = table["显著"].map({True: "是", False: "否"})
-    st.dataframe(
-        table[["指标", "样本量", "组数", "H 值", "自由度", "p 值", "q 值（BH）", "ε²", "显著"]],
-        use_container_width=True, hide_index=True,
-    )
-    st.download_button("下载互动检验表", csv_bytes(tests), "engagement_test.csv", "text/csv")
-
-    if not pairwise.empty:
-        st.markdown("#### 互动量两两比较（Mann-Whitney U，BH 校正）")
-        pairs = pairwise.copy()
-        pairs["group_a"] = pairs["group_a"].map(EMOTION_CN)
-        pairs["group_b"] = pairs["group_b"].map(EMOTION_CN)
-        pairs["difference"] = pairs["median_b"] - pairs["median_a"]
-        pairs = pairs.rename(columns={
-            "group_a": "情绪 A", "group_b": "情绪 B", "n_a": "A 样本量",
-            "n_b": "B 样本量", "median_a": "A 中位数", "median_b": "B 中位数",
-            "difference": "中位数差（B-A）", "p_value": "p 值",
-            "q_value": "q 值（BH）", "significant": "显著",
-        })
-        pairs["q 值（BH）"] = pairs["q 值（BH）"].map(lambda v: f"{v:.3f}")
-        pairs["显著"] = pairs["显著"].map({True: "是", False: "否"})
-        pairs["中位数差（B-A）"] = pairs["中位数差（B-A）"].map(lambda v: f"{v:+.2f}")
-        st.dataframe(
-            pairs[["情绪 A", "情绪 B", "A 样本量", "B 样本量",
-                   "A 中位数", "B 中位数", "中位数差（B-A）", "q 值（BH）", "显著"]],
-            use_container_width=True, hide_index=True, height=360,
-        )
-        st.download_button(
-            "下载两两比较表", csv_bytes(pairwise), "engagement_pairwise.csv", "text/csv"
-        )
-        st.caption(
-            "中位数为 0 的组合较多，两两检验只能说明秩分布差异；"
-            "若多数组合不显著，应表述为“情绪与互动量存在弱关联”，不宜归因于单一情绪。"
-        )
-
-
 def render_dashboard():
     df_all = load_base()
     min_day = df_all["created_at"].min().date()
@@ -1095,7 +1004,7 @@ def render_dashboard():
     # 只渲染当前选中的视图，避免每次交互都重算全部标签页内容。
     view = st.radio(
         "分析视图",
-        ["时序趋势", "事件阶段", "预警监控", "共现网络", "互动分析", "样本浏览"],
+        ["时序趋势", "事件阶段", "预警监控", "共现网络", "样本浏览"],
         horizontal=True,
         label_visibility="collapsed",
         key="dash_view",
@@ -1108,8 +1017,6 @@ def render_dashboard():
         render_alerts(df, start, end, labels, keyword)
     elif view == "共现网络":
         render_network(df, start, end, labels, keyword)
-    elif view == "互动分析":
-        render_engagement(df, start, end, labels, keyword)
     else:
         render_samples(df, start, end, labels, keyword)
 
@@ -1117,7 +1024,7 @@ def render_dashboard():
 def main():
     st.markdown(
         '<div class="app-title">微博舆情情绪分析系统</div>'
-        '<div class="app-sub">BERT 六类情绪推理 · 话题挖掘 · 时序看板 · 动态预警 · 共现网络 · 互动检验</div>',
+        '<div class="app-sub">BERT 六类情绪推理 · 话题挖掘 · 时序看板 · 动态预警 · 共现网络</div>',
         unsafe_allow_html=True,
     )
     metrics = load_metrics()

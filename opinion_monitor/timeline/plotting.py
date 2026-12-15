@@ -327,38 +327,6 @@ def plot_alert_control(weekly, history, alerts):
     save_figure(fig, "fig_alert_control.png")
 
 
-def plot_engagement_analysis(df, describe, test_row):
-    """互动率与平均秩对比；互动量中位数为 0，箱线图会塌缩，故用有互动占比代替。"""
-    fig, axes = plt.subplots(1, 2, figsize=(13, 5.6))
-    names = [EMOTION_CN[label] for label in LABELS]
-    rates = [
-        float((df.loc[df["pred_label"] == label, "engagement"] > 0).mean())
-        for label in LABELS
-    ]
-    bars = axes[0].bar(names, rates, color=COLORS, edgecolor="#8A7570", linewidth=0.6)
-    axes[0].bar_label(bars, labels=[f"{v:.1%}" for v in rates], fontsize=9, padding=2)
-    axes[0].yaxis.set_major_formatter(PercentFormatter(1.0))
-    axes[0].set_ylim(0, max(max(rates) * 1.22, 0.02))
-    axes[0].set_ylabel("有互动微博占比")
-    statistic = test_row["statistic"] if test_row is not None else np.nan
-    p_value = test_row["p_value"] if test_row is not None else np.nan
-    axes[0].set_title(
-        f"互动率对比（Kruskal-Wallis H={statistic:.1f}，p={p_value:.2e}）", fontsize=13
-    )
-    style_axes(axes[0])
-
-    part = describe[describe["metric"] == "engagement"].set_index("label").reindex(LABELS)
-    rank_bars = axes[1].bar(
-        names, part["mean_rank"], color=COLORS, edgecolor="#8A7570", linewidth=0.6
-    )
-    axes[1].bar_label(rank_bars, fmt="%.0f", fontsize=9, padding=2)
-    axes[1].set_ylabel("平均秩")
-    axes[1].set_title("互动量的情绪平均秩（越高互动越强）", fontsize=13)
-    style_axes(axes[1])
-    fig.tight_layout()
-    save_figure(fig, "fig_engagement.png")
-
-
 def plot_stage_networks(stage_graphs, chinese_font):
     """分阶段高频词网络小图矩阵，颜色编码各阶段内部的卢万社区。"""
     count = len(stage_graphs)
