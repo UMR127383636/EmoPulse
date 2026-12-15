@@ -35,6 +35,8 @@ def load_input():
     unknown = set(df["pred_label"].dropna()).difference(LABELS)
     if unknown:
         raise ValueError(f"存在未知情绪标签：{sorted(unknown)}")
+    # 互动量为三项计数之和，仅在内存中派生。
+    df["engagement"] = df[["like_num", "repost_num", "comment_num"]].sum(axis=1)
     return df.sort_values("created_at").reset_index(drop=True)
 
 
