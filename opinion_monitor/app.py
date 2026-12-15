@@ -18,10 +18,9 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 from app_core import (
     BERT_RESULTS_READY,
-    RESULTS_READY,
-    RESULT_MODEL_NAME,
     EMOTION_CN,
     EMOTION_COLORS,
+    GRAPH_COLORS,
     LABELS,
     NEGATIVE_LABELS,
     alerts_for,
@@ -33,6 +32,8 @@ from app_core import (
     FIGURE_DIR,
     load_base,
     load_metrics,
+    load_stage_network_summary,
+    load_stage_quality,
     load_stages,
     load_topics,
     predict_texts,
@@ -335,14 +336,29 @@ def render_stages(df):
     if stages.empty:
         st.info("尚未生成阶段结果，请先运行 timeline/run_timeline.py。")
         return
+    quality = load_stage_quality()
     start, end = df["created_at"].min(), df["created_at"].max()
     inside = stages[
         (pd.to_datetime(stages["end_date"]) >= start) & (pd.to_datetime(stages["start_date"]) <= end)
     ]
     st.caption(
-        f"阶段由周发文量与六类情绪分布动态规划划分，名称结合公开时间线命名；"
-        f"当前筛选落入 {len(inside)} 个阶段。"
+        "阶段由发文量与六类情绪分布做精确最优分割（与 PELT 同目标），阶段数由 BIC 在 2–8 之间选择，"
+        "bootstrap 段内残差重抽样用于检验边界稳定性。"
     )
+    stability = quality["stability"]
+    selected = stability[stability["variant"] == "bic_selected"] if not stability.empty else stability
+    c1, c2, c3 = st.columns(3)
+    c1.metric("阶段数", len(stages))
+    if not selected.empty:
+        c2.metric("边界稳定性 ARI", f"{selected.iloc[0]['ari_mean']:.3f}",
+                  help="bootstrap 重抽样与基准划分的调整兰德指数，1 表示边界完全一致")
+        c3.metric("ARI 95% 区间",
+                  f"[{selected.iloc[0]['ari_low']:.3f}, {selected.iloc[0]['ari_high']:.3f}]")
+    else:
+        c2.metric("边界稳定性 ARI", "—")
+        c3.metric("ARI 95% 区间", "—")
+    st.caption(f"当前筛选落入 {len(inside)} 个阶段。")
+
     fig = make_subplots(specs=[[{"secondary_y": True}]])
     colors = [SEQ[min(i + 1, len(SEQ) - 1)] for i in range(len(stages))]
     fig.add_trace(go.Bar(
@@ -372,18 +388,67 @@ def render_stages(df):
     ))
 
     view = stages.rename(columns={
-        "stage_name": "阶段", "start_date": "开始", "end_date": "结束",
-        "n_posts": "发文量", "negative_ratio": "负向占比", "dominant_topic": "主导话题/高频词",
+        "stage_index": "编号", "stage_name": "阶段", "start_date": "开始", "end_date": "结束",
+        "n_weeks": "周数", "n_posts": "发文量", "mean_volume": "周均发文量",
+        "negative_ratio": "负向占比", "dominant_topic": "主导话题/高频词",
     }).copy()
     view["负向占比"] = (view["负向占比"] * 100).map(lambda v: f"{v:.2f}%")
-    st.dataframe(view, use_container_width=True, hide_index=True)
+    view["周均发文量"] = view["周均发文量"].map(lambda v: f"{v:.1f}")
+    st.dataframe(
+        view[["编号", "阶段", "开始", "结束", "周数", "发文量", "周均发文量", "负向占比", "主导话题/高频词"]],
+        use_container_width=True, hide_index=True,
+    )
     st.download_button("下载阶段表", csv_bytes(stages), "stages.csv", "text/csv")
+
+    selection = quality["selection"]
+    if not selection.empty:
+        with st.expander("阶段数选择依据（BIC / 滚动预测误差）", expanded=False):
+            table = selection.rename(columns={
+                "n_stages": "阶段数", "sse": "组内平方和", "bic": "BIC",
+                "cv_mse": "滚动预测误差", "min_mean_gap": "相邻阶段最小距离",
+                "delta_bic": "ΔBIC", "selected": "BIC 选中",
+            })
+            table["组内平方和"] = table["组内平方和"].map(lambda v: f"{v:.1f}")
+            table["BIC"] = table["BIC"].map(lambda v: f"{v:.1f}")
+            table["ΔBIC"] = table["ΔBIC"].map(lambda v: f"{v:.1f}")
+            table["滚动预测误差"] = table["滚动预测误差"].map(lambda v: f"{v:.3f}")
+            table["相邻阶段最小距离"] = table["相邻阶段最小距离"].map(lambda v: f"{v:.2f}")
+            st.dataframe(table, use_container_width=True, hide_index=True)
+            st.caption(
+                "BIC 越小越好；ΔBIC 大于 10 通常视为对更少阶段的有力支持。"
+                "滚动预测误差为扩张窗口下用末段均值预测未来 6 周的误差，仅作参考。"
+            )
+
+    alternative = quality["alternative"]
+    if not alternative.empty:
+        with st.expander("四阶段事件时间线（敏感性划分，未获 BIC 支持）", expanded=False):
+            alt = alternative.rename(columns={
+                "stage_index": "编号", "stage_name": "阶段", "start_date": "开始",
+                "end_date": "结束", "n_weeks": "周数", "n_posts": "发文量",
+                "mean_volume": "周均发文量", "negative_ratio": "负向占比",
+                "dominant_topic": "主导话题/高频词",
+            }).copy()
+            alt["负向占比"] = (alt["负向占比"] * 100).map(lambda v: f"{v:.2f}%")
+            alt["周均发文量"] = alt["周均发文量"].map(lambda v: f"{v:.1f}")
+            st.dataframe(
+                alt[["编号", "阶段", "开始", "结束", "周数", "发文量", "周均发文量", "负向占比", "主导话题/高频词"]],
+                use_container_width=True, hide_index=True,
+            )
+            st.caption(
+                "按事件时间线固定四段可与报告叙事对应，但其 ΔBIC 约 57，"
+                "说明样本不足以把疫情期再拆为多段；该表只用于对照，不作为统计结论。"
+            )
+            st.download_button(
+                "下载四阶段敏感性表", csv_bytes(alternative),
+                "stages_k4_sensitivity.csv", "text/csv",
+            )
 
 
 def render_alerts(df, start, end, labels, keyword):
     st.caption(
-        "阈值 = 当前周之前若干周的分位数，并限制当周样本量不低于历史中位数的一半，"
-        "全部参数可调，调整后立即重算。"
+        "六类情绪各自建立滚动分位阈值（不再只合并成负向一条线），"
+        "并叠加 STL 去季节、EWMA/CUSUM 控制图与 BH 多重校正；"
+        "当周样本量低于历史中位数一半时跳过，全部参数可调，调整后立即重算。"
     )
     c1, c2, c3 = st.columns(3)
     window = c1.slider("历史窗口（周）", 4, 16, 8, key="alert_window")
@@ -396,9 +461,19 @@ def render_alerts(df, start, end, labels, keyword):
     if alerts.empty:
         st.info("当前筛选条件下未触发预警，或可用历史周数不足。")
         return
+    type_labels = {
+        "weekly_volume": "发文量异常",
+        "negative_emotion": "负向合计异常",
+        "emotion_structure": "情绪结构异常",
+        "emotion_shift": "主导情绪切换",
+    }
+    type_labels.update(
+        {f"emotion_{label}": f"{EMOTION_CN[label]}占比异常" for label in LABELS}
+    )
+    options = [key for key in type_labels if key in set(alerts["alert_type"])]
     kinds = st.multiselect(
-        "预警类型", ["weekly_volume", "negative_emotion"], default=["weekly_volume", "negative_emotion"],
-        format_func=lambda v: {"weekly_volume": "发文量异常", "negative_emotion": "负向情绪异常"}[v],
+        "预警类型", options, default=options,
+        format_func=lambda v: type_labels.get(v, v),
         key="alert_kinds",
     )
     shown = alerts[alerts["alert_type"].isin(kinds)]
@@ -408,35 +483,76 @@ def render_alerts(df, start, end, labels, keyword):
         return
 
     view = shown.copy()
-    view["alert_type"] = view["alert_type"].map(
-        {"weekly_volume": "发文量异常", "negative_emotion": "负向情绪异常"}
-    )
+    view["alert_type"] = view["alert_type"].map(type_labels).fillna(view["alert_type"])
+    view["dominant"] = view["dominant"].map(EMOTION_CN).fillna(view["dominant"])
     view["date"] = pd.to_datetime(view["date"]).dt.strftime("%Y-%m-%d")
-    view["value"] = view.apply(
-        lambda r: f"{r['value']:.1%}" if r["indicator"] == "negative_ratio" else f"{r['value']:.0f}",
-        axis=1,
-    )
-    view["threshold"] = view.apply(
-        lambda r: f"{r['threshold']:.1%}" if r["indicator"] == "negative_ratio" else f"{r['threshold']:.0f}",
-        axis=1,
+
+    def format_value(row, column):
+        indicator = row["indicator"]
+        if indicator == "n_posts":
+            return f"{row[column]:.0f}"
+        return f"{row[column]:.1%}"
+
+    view["value"] = view.apply(lambda r: format_value(r, "value"), axis=1)
+    view["threshold"] = view.apply(lambda r: format_value(r, "threshold"), axis=1)
+    view["severity"] = view["severity"].map({"high": "高", "medium": "中", "low": "低"})
+    view["q_value"] = view["q_value"].map(lambda v: f"{v:.3f}" if pd.notna(v) else "—")
+    view["z_score"] = view["z_score"].map(lambda v: f"{v:.2f}" if pd.notna(v) else "—")
+    view["source"] = view["source"].map(
+        lambda s: " + ".join(
+            {"quantile": "历史分位", "ewma": "EWMA", "cusum": "CUSUM", "rule": "结构规则"}
+            .get(part, part)
+            for part in str(s).split("+") if part
+        ) or "—"
     )
     view = view.rename(columns={
         "date": "周起始", "alert_type": "类型", "value": "实际值", "threshold": "阈值",
-        "n_posts": "当周条数",
+        "z_score": "稳健 z", "q_value": "q 值（BH）", "severity": "严重度",
+        "source": "触发来源", "n_posts": "当周条数", "dominant": "主导情绪",
+        "breadth": "同周偏离情绪数",
     })
     st.dataframe(
-        view[["周起始", "类型", "实际值", "阈值", "当周条数"]],
+        view[[
+            "周起始", "类型", "实际值", "阈值", "稳健 z", "q 值（BH）",
+            "严重度", "触发来源", "主导情绪", "同周偏离情绪数", "当周条数",
+        ]],
         use_container_width=True, hide_index=True,
     )
-    st.caption("代表样本 ID 保留在 alerts.csv 的 sample_id 字段，可在下方回查原文。")
+    st.caption(
+        "六类情绪各自做基线，占比类指标需同时越过分位阈值且稳健 z≥2 才计入；"
+        "q 值为对全部周×指标同时检验做 Benjamini-Hochberg 校正后的结果，"
+        "严重度按 q≤0.01 / q≤0.05 / 其余划分，同周有 3 类及以上情绪同时偏离时上调一级；"
+        "“主导情绪切换”行的阈值为切换前该情绪占比。"
+    )
     st.download_button("下载预警表", csv_bytes(shown), "alerts.csv", "text/csv")
 
     options = [
-        f"{row.date:%Y-%m-%d} · {row.alert_type} · {row.value:.3f}"
+        f"{row.date} · {type_labels.get(row.alert_type, row.alert_type)} · "
+        f"{row.value:.3f}"
         for row in shown.itertuples()
     ]
-    chosen = st.selectbox("查看某条预警的代表样本原文", options, index=0)
+    chosen = st.selectbox("查看某条预警的归因与代表样本", options, index=0)
     record = shown.iloc[options.index(chosen)]
+    driver_words = [word for word in str(record["drivers"]).split("、") if word]
+    if driver_words:
+        scores = [float(value) for value in str(record["driver_z"]).split(";") if value]
+        driver_fig = go.Figure(go.Bar(
+            x=scores, y=driver_words, orientation="h",
+            marker_color=SEQ[3],
+            hovertemplate="%{y}：z=%{x:.2f}<extra></extra>",
+        ))
+        driver_fig.update_yaxes(autorange="reversed", title_text="驱动词")
+        driver_fig.update_xaxes(title_text="对数比 z 值")
+        show_chart(style_fig(
+            driver_fig, height=240, showlegend=False,
+            title="该周相对其余样本的高频驱动词（log-odds）",
+            margin=dict(l=12, r=12, t=44, b=12),
+        ))
+    if pd.notna(record.get("wilson_low")):
+        st.caption(
+            f"该类情绪占比的 Wilson 95% 区间：[{record['wilson_low']:.1%}, {record['wilson_high']:.1%}]，"
+            "用于判断上升是否超出小样本抽样波动。"
+        )
     ids = [token for token in str(record["sample_id"]).split(";") if token]
     samples = df[df["_id"].isin(ids)]
     for row in samples.itertuples():
@@ -477,7 +593,13 @@ def network_figure(nodes, edges):
     ))
     freq = dict(zip(nodes["word"], nodes["freq"]))
     degree = dict(zip(nodes["word"], nodes["degree"]))
+    community = dict(zip(nodes["word"], nodes["community"]))
+    pagerank = dict(zip(nodes["word"], nodes["pagerank"]))
     max_freq = max(freq.values()) if freq else 1
+    communities = sorted(set(community.values()))
+    color_map = {
+        value: GRAPH_COLORS[(value - 1) % len(GRAPH_COLORS)] for value in communities
+    }
     figure.add_trace(go.Scatter(
         x=[positions[w][0] for w in graph.nodes],
         y=[positions[w][1] for w in graph.nodes],
@@ -487,15 +609,30 @@ def network_figure(nodes, edges):
         textfont=dict(size=9, family=FONT, color="#4A3A37"),
         marker=dict(
             size=[12 + 32 * np.sqrt(freq[w] / max_freq) for w in graph.nodes],
-            color=[freq[w] for w in graph.nodes],
-            colorscale=[[0, SEQ[0]], [0.35, SEQ[1]], [0.7, SEQ[2]], [1, SEQ[3]]],
+            color=[color_map[community[w]] for w in graph.nodes],
             line=dict(width=1, color="white"),
-            colorbar=dict(title="词频", thickness=12, len=0.5),
         ),
-        customdata=[[freq[w], degree[w]] for w in graph.nodes],
-        hovertemplate="%{text}<br>词频 %{customdata[0]}<br>连接度 %{customdata[1]}<extra></extra>",
+        customdata=[
+            [freq[w], degree[w], community[w], pagerank[w]] for w in graph.nodes
+        ],
+        hovertemplate=(
+            "%{text}<br>词频 %{customdata[0]}<br>连接度 %{customdata[1]}"
+            "<br>社区 %{customdata[2]}<br>PageRank %{customdata[3]:.4f}<extra></extra>"
+        ),
         showlegend=False,
     ))
+    # 用空轨迹生成社区图例；节点颜色只编码社区，面积仍编码词频。
+    for value in communities:
+        members = [word for word in graph.nodes if community[word] == value]
+        figure.add_trace(go.Scatter(
+            x=[None], y=[None], mode="markers",
+            marker=dict(size=9, color=color_map[value]),
+            name=f"社区{value}（{len(members)}词）",
+            hoverinfo="skip",
+        ))
+    figure.update_layout(
+        legend=dict(orientation="h", yanchor="top", y=-0.02, x=0, font=dict(size=11)),
+    )
     figure.update_xaxes(visible=False)
     figure.update_yaxes(visible=False)
     figure.update_layout(plot_bgcolor="white", paper_bgcolor="white")
@@ -515,14 +652,62 @@ def render_network(df, start, end, labels, keyword):
     if nodes.empty:
         st.info("当前筛选条件下没有可用的词。")
         return
-    m1, m2, m3 = st.columns(3)
+    m1, m2, m3, m4 = st.columns(4)
     m1.metric("节点", len(nodes))
     m2.metric("边", len(edges))
     m3.metric("边权阈值", threshold)
+    m4.metric("社区数", int(nodes["community"].nunique()))
     if edges.empty:
         st.warning("当前参数下没有边，请降低最小共现次数或扩大筛选范围。")
         return
     show_chart(network_figure(nodes, edges))
+
+    with st.expander("社区结构与中心性", expanded=False):
+        table = nodes.sort_values(
+            ["community", "pagerank"], ascending=[True, False]
+        ).rename(columns={
+            "word": "词", "freq": "词频", "degree": "连接度",
+            "weighted_degree": "加权连接度", "betweenness": "介数中心性",
+            "pagerank": "PageRank", "community": "社区",
+        })
+        table["介数中心性"] = table["介数中心性"].map(lambda v: f"{v:.4f}")
+        table["PageRank"] = table["PageRank"].map(lambda v: f"{v:.4f}")
+        st.dataframe(
+            table[["社区", "词", "词频", "连接度", "加权连接度", "介数中心性", "PageRank"]],
+            use_container_width=True, hide_index=True, height=320,
+        )
+        st.caption(
+            "社区由卢万算法按加权边划分；PageRank 反映词在网络中的影响力，"
+            "介数中心性高说明该词是不同话题群之间的桥接词。"
+        )
+
+    with st.expander("分阶段网络演化", expanded=False):
+        summary = load_stage_network_summary()
+        if summary.empty:
+            st.info("尚未生成分阶段网络，请先运行 run_timeline.py。")
+        else:
+            display = summary.rename(columns={
+                "stage_index": "编号", "stage_name": "阶段", "n_posts": "条数",
+                "nodes": "节点", "edges": "边", "communities": "社区数",
+                "modularity": "模块度", "density": "密度", "edge_threshold": "边权阈值",
+                "jaccard_prev": "与上阶段词集重合度", "top_pagerank": "核心词（PageRank Top5）",
+            })
+            for column in ("模块度", "密度", "与上阶段词集重合度"):
+                display[column] = display[column].map(
+                    lambda v: f"{v:.3f}" if pd.notna(v) else "—"
+                )
+            st.dataframe(
+                display[["编号", "阶段", "条数", "节点", "边", "社区数", "模块度",
+                         "与上阶段词集重合度", "核心词（PageRank Top5）"]],
+                use_container_width=True, hide_index=True,
+            )
+            chart = FIGURE_DIR / "fig_cooc_stage_compare.png"
+            if chart.exists():
+                st.image(str(chart), use_column_width=True)
+            st.caption(
+                "各阶段独立建网、独立检测社区，因此社区编号在阶段之间不可直接对应；"
+                "词集重合度（Jaccard）衡量相邻阶段高频词结构的延续性。"
+            )
 
     left, right = st.columns([2, 1])
     with left.expander("高频词排行"):
@@ -664,7 +849,7 @@ def render_overview(df, topics):
         st.dataframe(view, hide_index=True, use_container_width=True)
 
     st.caption(
-        f"数据为 2019-12 至 2020-12 的 12,000 条微博抽样；统计所用模型：{RESULT_MODEL_NAME}。"
+        "数据为 2019-12 至 2020-12 的 12,000 条微博抽样；情绪由 BERT 对正文推理得到，"
         "话题由在线 LDA 划分。统计描述的是本样本的表达特征，不代表全网规模。"
     )
 
@@ -840,11 +1025,10 @@ def render_dashboard():
 def main():
     st.markdown(
         '<div class="app-title">微博舆情情绪分析系统</div>'
-        '<div class="app-sub">BERT R-Drop 六类情绪推理 · 话题挖掘 · 时序看板 · 动态预警 · 共现网络</div>',
+        '<div class="app-sub">BERT 六类情绪推理 · 话题挖掘 · 时序看板 · 动态预警 · 共现网络</div>',
         unsafe_allow_html=True,
     )
-    ready = RESULTS_READY
-    metrics = load_metrics() if ready else {}
+    metrics = load_metrics() if BERT_RESULTS_READY else {}
     with st.sidebar:
         st.markdown("### 功能")
         page = st.radio(
@@ -854,21 +1038,19 @@ def main():
         )
         st.divider()
         if metrics:
-            st.markdown(f"**{RESULT_MODEL_NAME} 测试集表现**")
+            st.markdown("**BERT R-Drop（seed 42）测试集表现**")
             st.metric("Macro-F1", f"{metrics.get('macro_f1', 0):.4f}")
             st.metric("准确率", f"{metrics.get('accuracy', 0):.1%}")
         st.divider()
         st.markdown(
-            f'<div class="hint">实时推理：BERT R-Drop (seed 42)。统计所用模型：{RESULT_MODEL_NAME}。'
+            '<div class="hint">情绪标签由 BERT 对正文推理得到；'
             "看板统计基于 12000 条抽样微博，不代表全网规模。</div>",
             unsafe_allow_html=True,
         )
 
     if not BERT_RESULTS_READY and page != "情绪推理":
-        st.info("实时推理已切换为 BERT R-Drop；当前统计仍为历史 R05 结果。运行 python -u refresh_bert_rdrop.py 后重启网站，即可查看新模型结果。")
-    if not ready and page != "情绪推理":
-        st.warning("暂无完整统计结果。请先运行 refresh_bert_rdrop.py；实时情绪推理仍可使用。")
-        return
+        st.error("BERT R-Drop 新版统计尚未完整生成。请运行 rebuild_timeline_bert.py 后重启；系统不会读取旧版统计结果。")
+        st.stop()
     if page == "系统概览":
         render_overview(load_base(), load_topics())
     elif page == "情绪推理":

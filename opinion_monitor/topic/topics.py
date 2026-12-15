@@ -1,5 +1,8 @@
 """在任意目录运行：python opinion_monitor/topic/topics.py"""
 from pathlib import Path
+import os
+if not os.environ.get("EMOPULSE_ANALYSIS_ROOT"):
+    raise SystemExit("Use python rebuild_timeline_bert.py for current BERT analysis.")
 from collections import Counter
 import re
 import numpy as np
@@ -14,9 +17,7 @@ PACKAGE=root.parents[1]
 def save(frame,name):
     frame.to_csv(root/(name+'.csv'),index=False)
 d=pd.read_csv(PACKAGE/'model_train/out/weibocov_pred.csv',dtype={'_id':str})
-stop=set((PACKAGE/'data/dict/stopwords_merged.txt').read_text(encoding='utf-8-sig').split())
-stop.update('转发 理由 微博 视频 网页 链接 秒拍 超话 全文 展开 原文 图片 客户端'.split())
-stop.update('不 没 没有 很 非常 好 未 非 莫 勿 并非 从未 过于 太 更 更加 最 极其 十分 特别 挺 相当 稍微 略微 非常 尤其'.split())
+stop=set((PACKAGE/'data/dict/stopwords_topic_current.txt').read_text(encoding='utf-8-sig').split())
 docs=[[w for w in str(s).split() if w not in stop and re.fullmatch(r'[\u3400-\u9fff]+|HIV|COVID|SARS',w)] for s in d.tokens_filtered.fillna('')]
 save(pd.DataFrame({'_id':d._id,'tokens_topic':[' '.join(words) for words in docs]}),'topic_tokens')
 # Group copies of the same source post before fitting and validation.
@@ -27,6 +28,7 @@ key=key.where(key.str.len()>=8,d.tokens_filtered.fillna('').str.replace(r'[^\w]+
 unique=np.flatnonzero(~key.duplicated())
 train,test=train_test_split(unique,test_size=.2,random_state=42)
 assert set(key.iloc[train]).isdisjoint(key.iloc[test])
+save(pd.DataFrame([{"source_groups":len(unique),"train_groups":len(train),"validation_groups":len(test)}]),"source_groups")
 print('Source groups / train / validation',len(unique),len(train),len(test),flush=True)
 v=CountVectorizer(analyzer=str.split,min_df=5,max_df=.8)
 texts=[' '.join(doc) for doc in docs]

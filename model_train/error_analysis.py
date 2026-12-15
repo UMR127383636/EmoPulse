@@ -2,7 +2,7 @@
 
 用法（项目根目录）：
     python model_train/error_analysis.py
-    python model_train/error_analysis.py --pred model_train/out/member_results/pred_R05_test.csv --name roberta_R05
+    python model_train/error_analysis.py --pred bert_rdrop10_s42_results/model_train/out/member_results/pred_bert_rdrop10_s42_test.csv --name bert
 """
 from __future__ import annotations
 
@@ -106,7 +106,7 @@ def main() -> None:
     args.out_dir.mkdir(parents=True, exist_ok=True)
     args.fig_dir.mkdir(parents=True, exist_ok=True)
 
-    display_name = {"textcnn": "TextCNN", "roberta_r05": "RoBERTa R05", "bert": "BERT"}.get(args.name.lower(), args.name)
+    display_name = {"textcnn": "TextCNN", "bert": "BERT"}.get(args.name.lower(), args.name)
     frame = load_frames(args.pred, args.test)
     frame["is_error"] = frame["true_label"] != frame["pred_label"]
     n = len(frame)

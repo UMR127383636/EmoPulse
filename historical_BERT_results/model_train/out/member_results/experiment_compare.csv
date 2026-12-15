@@ -1,3 +1,0 @@
-﻿model,params,train_time_sec,infer_ms_per_sample,throughput_per_sec,test_accuracy,test_macro_f1,usual_macro_f1,virus_macro_f1,device
-textcnn,4188986,351.4,0.2497,4005.16,0.682125,0.6102072388440987,0.6173872989300958,0.5588864828680405,cpu (8 threads)
-bert,102272262,963.4,90.0449,11.11,0.783,0.7302684271534603,0.749166559849288,0.6527836348009747,cpu (8 threads)

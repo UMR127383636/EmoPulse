@@ -3,7 +3,7 @@
 用法：
     from model_train.model_infer_api import batch_predict_dataframe, predict_texts
     results = predict_texts(["今天小区解封了，太开心了", "新增确诊又破万了，好害怕"])
-    df = batch_predict_dataframe(weibocov_df, text_col="content", model_name="textcnn")
+    df = batch_predict_dataframe(weibocov_df, text_col="content", model_name="bert")
 
 BERT 后端：成员B 在 model_train/bert/predict_bert.py 中提供 get_predictor()，
 返回对象需实现 predict(texts, batch_size=64) -> [{"text", "label", "confidence"}, ...]。
@@ -85,12 +85,12 @@ class TextCNNPredictor:
 _PREDICTORS: dict[str, object] = {}
 
 
-def get_predictor(model_name: str = "textcnn"):
+def get_predictor(model_name: str = "bert"):
     if model_name in _PREDICTORS:
         return _PREDICTORS[model_name]
     if model_name == "textcnn":
         predictor = TextCNNPredictor()
-    elif model_name in ("bert", "roberta", "r05"):
+    elif model_name == "bert":
         try:
             from model_train.bert.predict_bert import get_predictor as get_bert_predictor
         except Exception as exc:
@@ -99,19 +99,19 @@ def get_predictor(model_name: str = "textcnn"):
             ) from exc
         predictor = get_bert_predictor()
     else:
-        raise ValueError(f"未知模型：{model_name}，可选 textcnn / bert / roberta / r05")
+        raise ValueError(f"未知模型：{model_name}，可选 textcnn / bert")
     _PREDICTORS[model_name] = predictor
     return predictor
 
 
-def predict_texts(texts, model_name: str = "textcnn", batch_size: int = 64) -> list[dict]:
+def predict_texts(texts, model_name: str = "bert", batch_size: int = 64) -> list[dict]:
     return get_predictor(model_name).predict(texts, batch_size=batch_size)
 
 
 def batch_predict_dataframe(
     df: pd.DataFrame,
     text_col: str = "content",
-    model_name: str = "textcnn",
+    model_name: str = "bert",
     batch_size: int = 64,
 ) -> pd.DataFrame:
     results = predict_texts(df[text_col].fillna("").astype(str).tolist(), model_name, batch_size)
@@ -127,7 +127,7 @@ def main() -> None:
     setup_console()
     parser = argparse.ArgumentParser(description="统一推理接口演示")
     parser.add_argument("--text", nargs="+", required=True, help="一条或多条待预测文本")
-    parser.add_argument("--model", default="textcnn", choices=["textcnn", "bert", "roberta", "r05"])
+    parser.add_argument("--model", default="bert", choices=["bert", "textcnn"])
     args = parser.parse_args()
     for result in predict_texts(args.text, model_name=args.model):
         print(json.dumps(result, ensure_ascii=False))
