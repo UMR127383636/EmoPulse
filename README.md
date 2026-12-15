@@ -1,42 +1,43 @@
-# EmoPulse｜BERT R-Drop 统一整合版（update）
+# EmoPulse｜最终整合版
 
-正式情绪推理统一使用 BERT R-Drop（seed 42），保持原有 8,000 条测试集预测、12,000 条舆情预测和模型权重不变。TextCNN、RoBERTa R05 与旧 BERT 保留作为对照及历史记录。
+正式情绪识别与舆情系统使用 BERT R-Drop（seed 42）；TextCNN 为可运行的对照模型。保留最新 BERT 测试集 8,000 条预测、舆情 12,000 条预测、主题和时间线统计，以及 TextCNN 测试与误差分析。同步 2026-12-15 PR #2：删除独立互动分析模块，样本浏览仍保留互动量字段与排序。
 
-## 首次运行
-
-在 Windows PowerShell 中执行：
+## Windows 首次运行
 
 ```powershell
-git clone -b update https://github.com/UMR127383636/EmoPulse.git EmoPulse_update
-cd EmoPulse_update
+git lfs install
+git clone -b final-integrated https://github.com/UMR127383636/EmoPulse.git EmoPulse_final
+cd EmoPulse_final
 git lfs pull
 py -3.11 -m venv .venv
 .\.venv\Scripts\python.exe -m pip install torch==2.6.0
 .\.venv\Scripts\python.exe -m pip install "numpy==1.26.4" -r requirements-inference.txt
-.\.venv\Scripts\python.exe rebuild_timeline_bert.py
 .\.venv\Scripts\python.exe -m streamlit run opinion_monitor/app.py --server.port 8502
 ```
 
-访问 http://localhost:8502。新版统计未完整生成时，只开放实时推理，不回退到历史 R05 统计。刷新成功后重启网站。
+访问 http://localhost:8502。系统先校验结果清单；如提示统计未就绪，运行 `python rebuild_timeline_bert.py` 后重启。已保存的统计若通过校验则无需重新训练、推理或拟合 LDA。
 
-## 目录与使用
+## 文件结构
 
 | 路径 | 用途 |
 |---|---|
-| opinion_monitor/app.py | 唯一网站入口 |
-| opinion_monitor/app_core.py | BERT 结果校验及动态分析 |
-| opinion_monitor/topic/、timeline/ | 正式分析代码；根目录旧 CSV/图仅作历史参考 |
-| model_train/bert/bert_infer.py | BERT 实时和批量推理 |
-| model_train/model_infer_api.py | 默认 BERT；TextCNN 显式对照调用 |
-| bert_rdrop10_s42_results/ | 正式预测、评估与重建后的统计 |
-| model_train/out/、historical_BERT_results/ | 历史结果 |
-| data/dict/ | 词表；下游仅使用新版疫情领域词表、人名词典、主题停用词表 |
-| docs/research/ | 数据组研究与 TextCNN 四组实验 |
+| model_train/bert/save_model/bert_rdrop10_s42/ | 最终 BERT 权重及 tokenizer |
+| model_train/baseline/ | 可用 TextCNN 权重、配套词汇表和训练记录 |
+| model_train/out/member_results/ | TextCNN 测试预测和指标 |
+| model_train/out/error_analysis/ | TextCNN 误差分析 |
+| bert_rdrop10_s42_results/ | 正式 BERT 预测、评估与系统统计 |
+| opinion_monitor/ | 系统代码；app.py 为唯一入口 |
+| data/dict/ | 数据清洗、TextCNN 配套及最新版主题词表 |
+| data/stats/、preprocess/ | 数据统计与预处理复现 |
+| docs/research/ | 最新 TextCNN 四组删词实验及词表说明 |
+| report/figures/ | 数据及 TextCNN 图表 |
 
-## 新版统计
+统一推理接口：`model_train.model_infer_api.predict_texts(texts, model_name="bert")`；TextCNN 对照使用 `model_name="textcnn"`。
 
-运行 `python rebuild_timeline_bert.py`，程序检查两份原始预测的 SHA-256，以新版词典重新分词，独立保存分析词序列，再基于原有 BERT 情绪预测拟合 LDA、计算预警、阶段、共现网络及互动统计。新话题名按关键词暂定，需人工复核。程序在临时目录计算，检查成功后替换分析结果及 manifest。不会修改 BERT 正文、标签、权重或预测。
+## 数据与复现限制
 
-数据组没有上传完整的新清洗数据集；本次只对已有微博正文应用新版下游词表。若实际正文、样本范围或真值标签变化，需要另行核对。TextCNN D 组未提供对应模型权重和词汇表，保留实验结果，不替换其现有权重及训练配套词表。
+数据组未上传完整新版行级清洗数据；现有 BERT 预测表含正式分析所用正文和样本信息。重新训练或运行依赖完整训练、验证和原始数据的脚本，需要另行提供对应输入。TextCNN 最新 D 组仅上传实验汇总，没有对应模型权重和词汇表；现有可运行 TextCNN 权重及其预测与 D 组分开保存，不冒充 D 组模型。BERT 仓库当前推理配置 max_length=128，与已保存预测的 manifest 一致，本次不擅自更改。主题名称仍待人工复核。
 
-旧全量刷新入口不再执行，防止误写旧数据。新分析结果须在实际环境中完成重算、检查后才能作为报告依据。
+## 重建统计
+
+`python rebuild_timeline_bert.py` 检查原始预测 SHA-256，使用新版词表重建主题、预警、阶段、共现网络及对应图表，不改变 BERT 权重、正文、标签和预测。旧版模型与重复生成产物已从本分支文件树移除，原分支历史保留。

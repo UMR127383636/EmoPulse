@@ -1,5 +1,0 @@
-metric,metric_cn,test,n,groups,statistic,df,p_value,epsilon_squared,q_value,significant
-engagement,互动量,Kruskal-Wallis,12000,6,262.211539,5,0.000000,0.021445,0.000000,True
-like_num,点赞,Kruskal-Wallis,12000,6,195.549228,5,0.000000,0.015887,0.000000,True
-repost_num,转发,Kruskal-Wallis,12000,6,45.812773,5,0.000000,0.003403,0.000000,True
-comment_num,评论,Kruskal-Wallis,12000,6,260.747885,5,0.000000,0.021323,0.000000,True

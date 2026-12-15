@@ -35,7 +35,7 @@ def result_ready():
     try:
         m = json.loads((RESULT_ROOT / "manifest.json").read_text(encoding="utf-8"))
         u = m.get("timeline_upgrade", {})
-        names = ("weekly_stats.csv", "alerts.csv", "stages.csv", "stage_selection.csv", "stage_stability.csv", "stage_network_summary.csv", "engagement_test.csv")
+        names = ("weekly_stats.csv", "alerts.csv", "stages.csv", "stage_selection.csv", "stage_stability.csv", "stage_network_summary.csv")
         return (m.get("completed") is True and m.get("model") == "bert_rdrop10_s42"
                 and m.get("weights_sha256") == WEIGHTS_SHA
                 and m.get("test_records") == 8000 and m.get("weibo_records") == 12000
@@ -59,7 +59,6 @@ sys.path.insert(0, str(BASE_DIR / "timeline"))
 from alert_analysis import detect_alerts  # noqa: E402
 from cooc_analysis import describe_graph  # noqa: E402
 from data_processing import clean_tokens  # noqa: E402
-from engagement_analysis import analyse_engagement  # noqa: E402
 from settings import COLORS, GRAPH_COLORS, LABELS, NEGATIVE_LABELS  # noqa: E402
 
 EMOTION_CN = {
@@ -271,12 +270,6 @@ def load_stage_quality():
 def load_stage_network_summary():
     path = TIMELINE_DIR / "stage_network_summary.csv"
     return pd.read_csv(path, encoding="utf-8-sig") if path.exists() else pd.DataFrame()
-
-
-@st.cache_data(show_spinner=False)
-def engagement_stats_for(start, end, labels, keyword):
-    df = filter_base(load_base(), start, end, labels, keyword)
-    return analyse_engagement(df)
 
 
 @st.cache_data(show_spinner=False)

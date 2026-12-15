@@ -175,26 +175,7 @@ def main() -> None:
             "val_overall": metrics_summary(val_predictions),
             "val_virus": metrics_summary(val_predictions, virus),
         }
-        history_path = Path(__file__).resolve().parent / "R05_history.json"
-        train_config_path = Path(__file__).resolve().parent / "R05_training_config.json"
-        if model_name == "roberta_R05" and history_path.exists():
-            history = json.loads(history_path.read_text(encoding="utf-8"))
-            best_row = max(history, key=lambda row: row["mean_domain_macro_f1"])
-            metrics["train_time_sec"] = round(sum(row.get("epoch_seconds", 0) for row in history), 1)
-            metrics["epochs_trained"] = len(history)
-            metrics["best_epoch"] = best_row["epoch"]
-        if model_name == "roberta_R05" and train_config_path.exists():
-            train_config = json.loads(train_config_path.read_text(encoding="utf-8"))
-            metrics["config"].update(
-                {
-                    "training_device": "GPU (fp16, 成员B)",
-                    "batch_size": train_config.get("batch_size"),
-                    "accum_steps": train_config.get("gradient_accumulation"),
-                    "lr": train_config.get("learning_rate"),
-                    "seed": train_config.get("seed"),
-                }
-            )
-        (PROJECT_ROOT / "model_train" / "bert" / ("bert_metrics.json" if model_name == "roberta_R05" else f"{model_name}_metrics.json")).write_text(
+        (PROJECT_ROOT / "model_train" / "bert" / f"{model_name}_metrics.json").write_text(
             json.dumps(metrics, ensure_ascii=False, indent=2), encoding="utf-8"
         )
         print(f"验证集 Macro-F1 {metrics['val_overall']['macro_f1']:.4f}，疫情验证集 Macro-F1 {metrics['val_virus']['macro_f1']:.4f}")

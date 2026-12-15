@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-"""成员5分析入口：编排时序统计、预警、阶段、共现网络、互动检验和绘图。
+"""成员5分析入口：编排时序统计、预警、阶段、共现网络和绘图。
 
 在交接包根目录或任意目录运行：
     python opinion_monitor/timeline/run_timeline.py
@@ -12,12 +12,10 @@ import numpy as np
 from alert_analysis import build_alerts
 from cooc_analysis import build_cooccurrence, build_stage_networks
 from data_processing import build_weekly_stats, clean_tokens, load_input
-from engagement_analysis import build_engagement
 from plotting import (
     configure_plotting,
     plot_alert_control,
     plot_cooccurrence,
-    plot_engagement_analysis,
     plot_stage_networks,
     plot_stages,
     plot_weekly_emotion,
@@ -34,7 +32,7 @@ from settings import (
 from stage_analysis import build_stages
 
 
-def validate_outputs(df, weekly, alerts, stages, graph, stage_summary, tests):
+def validate_outputs(df, weekly, alerts, stages, graph, stage_summary):
     if int(weekly["n_posts"].sum()) != len(df):
         raise AssertionError("周级统计的微博总数与输入不一致")
     expected_weeks = (weekly.index.max() - weekly.index.min()).days // 7 + 1
@@ -66,8 +64,6 @@ def validate_outputs(df, weekly, alerts, stages, graph, stage_summary, tests):
         raise AssertionError("分阶段网络数量与阶段数不一致")
     if len(graph) != NETWORK_TOP_N:
         raise AssertionError("共现网络节点数不是Top50")
-    if len(tests) != 4 or not tests["p_value"].between(0, 1).all():
-        raise AssertionError("互动量检验结果不完整")
 
 
 def main():
@@ -86,7 +82,6 @@ def main():
         documents
     )
     stage_summary, stage_graphs = build_stage_networks(df, documents, stages)
-    describe, tests, pairwise = build_engagement(df)
 
     plot_weekly_volume(weekly, alerts, history)
     plot_weekly_emotion(weekly)
@@ -96,11 +91,7 @@ def main():
         graph, frequencies, chinese_font, edge_threshold, community_of, modularity
     )
     plot_stage_networks(stage_graphs, chinese_font)
-    engagement_row = tests[tests["metric"] == "engagement"]
-    plot_engagement_analysis(
-        df, describe, engagement_row.iloc[0] if not engagement_row.empty else None
-    )
-    validate_outputs(df, weekly, alerts, stages, graph, stage_summary, tests)
+    validate_outputs(df, weekly, alerts, stages, graph, stage_summary)
 
     empty_weeks = int((weekly["n_posts"] == 0).sum())
     print(f"完成：{len(df)} 条微博，{len(weekly)} 个连续自然周，空周 {empty_weeks} 个。")
@@ -112,12 +103,6 @@ def main():
         f"网络节点 {len(graph)} 个、边 {graph.number_of_edges()} 条、"
         f"社区 {nodes['community'].nunique()} 个（模块度 {modularity:.3f}）。"
     )
-    kruskal_row = engagement_row.iloc[0] if not engagement_row.empty else None
-    if kruskal_row is not None:
-        print(
-            f"互动量 Kruskal-Wallis H={kruskal_row['statistic']:.2f}，"
-            f"p={kruskal_row['p_value']:.3e}，ε²={kruskal_row['epsilon_squared']:.4f}。"
-        )
     print("阶段边界：")
     print(stages[["stage_name", "start_date", "end_date", "n_posts", "negative_ratio"]].to_string(index=False))
     print(f"输出目录：{TIMELINE_DIR}")

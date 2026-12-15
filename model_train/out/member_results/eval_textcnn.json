@@ -1,6 +1,6 @@
 {
   "model": "textcnn",
-  "prediction_csv": "model_train\\results\\pred_textcnn_test.csv",
+  "prediction_csv": "model_train/out/member_results/pred_textcnn_test.csv",
   "test_metrics": {
     "overall": {
       "n": 8000,

@@ -15,7 +15,7 @@ TEST = "model_train/out/member_results/pred_bert_rdrop10_s42_test.csv"
 METRICS = "model_train/out/member_results/eval_bert.json"
 WEIGHTS = "ef77a104b84e606ca60e207b038b35abcd96735282847cb71577e5859bf8661c"
 DICTS = ["covid_domain_words_v2.txt","weibo_names.txt","stopwords_topic_current.txt"]
-TIMELINE = ["weekly_stats.csv","alerts.csv","alert_control.csv","stages.csv","stage_selection.csv","stage_stability.csv","stages_k4_sensitivity.csv","cooc_nodes.csv","cooc_edges.csv","cooc_communities.csv","stage_cooc_nodes.csv","stage_network_summary.csv","engagement_describe.csv","engagement_test.csv","engagement_pairwise.csv"]
+TIMELINE = ["weekly_stats.csv","alerts.csv","alert_control.csv","stages.csv","stage_selection.csv","stage_stability.csv","stages_k4_sensitivity.csv","cooc_nodes.csv","cooc_edges.csv","cooc_communities.csv","stage_cooc_nodes.csv","stage_network_summary.csv"]
 TOPIC = ["analysis_tokens.csv","source_groups.csv","topic_tokens.csv","doc_topic_dist.csv","topic_name.csv","topic_keywords.csv","topic_emotion_table.csv","topic_month_share.csv","topic_coherence.csv","topic_examples.csv","duplicate_sensitivity.csv","validation_runs.csv","topic_by_month_keywords.csv"]
 LABELS = ["angry","fear","happy","neutral","sad","surprise"]
 
@@ -142,7 +142,7 @@ def main():
         for folder in (topic,timeline):
             for p in folder.glob("*.py"): p.unlink()
             shutil.rmtree(folder/"__pycache__",ignore_errors=True)
-        required_figs=["fig_alert_control.png","fig_cooc_network.png","fig_cooc_stage_compare.png","fig_engagement.png","fig_stages.png","fig_weekly_emotion.png","fig_weekly_volume.png","fig_model_selection.png","fig_topic_emotion_heatmap.png","fig_topic_share.png"]
+        required_figs=["fig_alert_control.png","fig_cooc_network.png","fig_cooc_stage_compare.png","fig_stages.png","fig_weekly_emotion.png","fig_weekly_volume.png","fig_model_selection.png","fig_topic_emotion_heatmap.png","fig_topic_share.png"]
         for name in required_figs: check((figures/name).is_file(),"Missing figure "+name)
         m["topic_assignment_reused"]=False
         m["topic_emotions_and_timeline_recomputed"]=True

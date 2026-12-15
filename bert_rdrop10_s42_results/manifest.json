@@ -30,10 +30,7 @@
       "cooc_edges.csv": "92d38693107749341dc4caf37d62a6e250cdb9c55ebefccd7459cee3d1336761",
       "cooc_communities.csv": "4dfb5cdca4d73c1be88e89ff7b5f151cc7dece67f4066b9fd3c5d5a8925d9adf",
       "stage_cooc_nodes.csv": "66e961540795c933db29aa4602e21e47e9f898f59aca7c834e4d60d4382f4380",
-      "stage_network_summary.csv": "d8c8a025b9f8e10d66b039d97ec4dd27b7b7065a80465f640cce663691f48731",
-      "engagement_describe.csv": "13dbc76375fd857b90769af7be4dd0f9f63b16128157c8b0debc51eae6aa6a84",
-      "engagement_test.csv": "da758751a2d566005be0fcdf341d1b941d0e74759551a349f99e3dfeaa755477",
-      "engagement_pairwise.csv": "348fd072374320c1136c44c7165c0a3cef09fd760e7aec2e7e98b52508975cd2"
+      "stage_network_summary.csv": "d8c8a025b9f8e10d66b039d97ec4dd27b7b7065a80465f640cce663691f48731"
     },
     "topic_outputs": {
       "analysis_tokens.csv": "42edbf718147a4845cf3c6a1ac3fb650c03f328cb755e66d9e13d18e610f34f3",
@@ -54,7 +51,6 @@
       "fig_alert_control.png": "e738d9a307e96d1fa602e0a9e712714cfb5adf4f3dd865d6360cd4e447c46594",
       "fig_cooc_network.png": "61607795f8998ac3704ad9fc4ee68a6818d337dbcc59acb3f98a7b1d2fdad945",
       "fig_cooc_stage_compare.png": "d1db084100717b754980bd8646e68157158cb72c386328708d639a6bf28a248b",
-      "fig_engagement.png": "b7cec64ba74b9f4a1fdcfde63115c7881d7dacde6ddea54e82943fb94e92c6f4",
       "fig_model_selection.png": "99c19fcb3bd274de930d8b6b74a30a24b807c4f4bbce9dc8817110665563fc5b",
       "fig_stages.png": "e55bf3a0b57ee8b6e543753164317392a724700fa3ce8da8227e7251e4586209",
       "fig_topic_emotion_heatmap.png": "0666cc687142b7a845f23efb89a08e6fec94ee8c5c4bdfdb1d1e245cee560169",
@@ -85,13 +81,13 @@
       "opinion_monitor/timeline/attribution.py": "2a078927996362ad92f5097cbd101405007e32265a0942ffbe0a0be0ef72eebb",
       "opinion_monitor/timeline/cooc_analysis.py": "042b087fceaa89b889599151895ee86fc5c34c5024482afb5ea7f279133f750b",
       "opinion_monitor/timeline/data_processing.py": "aa676161f22bab86218bc27a1de92c66239c91a97abf8296d33bea436391114f",
-      "opinion_monitor/timeline/engagement_analysis.py": "21150160da45c281335f555a27a49fba2b5eb810b588c90198e19de274622a7d",
-      "opinion_monitor/timeline/plotting.py": "800b8f7c529fc25f8bd74829426e5d0d53c1b92e106985eec0af3248d522e819",
-      "opinion_monitor/timeline/run_timeline.py": "4cab11e6baa1c536e513cbea4826ae32c9089832d39fa752726b700ea0a37765",
+      "opinion_monitor/timeline/plotting.py": "ccee1748a41aea2acf2a775e67848016e42d8afae76469fdaa4f54ff40bb65c0",
+      "opinion_monitor/timeline/run_timeline.py": "b9d86b31b525cc26ab0dc6dc8b067ac326dbe0c929980221ff299102de06213b",
       "opinion_monitor/timeline/settings.py": "ad5efcd945ee65e74c8b99b94f9eb6b4f74520210cccce2dc144dcfead2d18c0",
       "opinion_monitor/timeline/stage_analysis.py": "1e4dc751f402375e53c754ad23055e12ace2728634d47b272f83a56c2df1707e"
     },
     "new_model_inference": false,
-    "topic_names": "keyword-generated, pending human review"
+    "topic_names": "keyword-generated, pending human review",
+    "integration_note": "2026-12-15: removed independent engagement analysis; retained output hashes unchanged; no new inference or recomputation."
   }
 }
